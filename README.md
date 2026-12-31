@@ -46,6 +46,7 @@ auto-update.
 ## Finding things and settings
 
 - Search results update as you type.
+- Downloaded subtitles are deleted after a week without being watched.
 - Press `/` to filter the episode or history list. A number jumps to that
   episode.
 - Sub or dub, server, auto-skip, auto-next and watch together are remembered

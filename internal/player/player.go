@@ -74,6 +74,27 @@ func pickSubtitle(subs []reanime.Subtitle, lang string) reanime.Subtitle {
 	return best
 }
 
+// subtitleMaxAge is how long a downloaded subtitle is kept. Playing an episode
+// rewrites its file, so this counts from the last time it was watched.
+const subtitleMaxAge = 7 * 24 * time.Hour
+
+// pruneSubtitles removes old .vtt files from dir. It is best effort: a file
+// that cannot be removed is left for next time.
+func pruneSubtitles(dir string, now time.Time) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.Type().IsRegular() || filepath.Ext(e.Name()) != ".vtt" {
+			continue
+		}
+		if info, err := e.Info(); err == nil && now.Sub(info.ModTime()) > subtitleMaxAge {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
 // DownloadSubtitles fetches one subtitle track, in lang when available, to
 // cacheDir and returns its local path.
 func DownloadSubtitles(ctx context.Context, httpClient *http.Client, cacheDir, slug string, episode int, lang string, media *reanime.Media) ([]SubtitleFile, error) {
@@ -87,6 +108,7 @@ func DownloadSubtitles(ctx context.Context, httpClient *http.Client, cacheDir, s
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
+	pruneSubtitles(dir, time.Now())
 	sub := pickSubtitle(media.Subtitles, lang)
 	origin := ""
 	if u, err := url.Parse(media.Referer); err == nil && u.Scheme != "" && u.Host != "" {
