@@ -50,8 +50,27 @@ type SubtitleFile struct {
 
 var unsafeNameRE = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
-// DownloadSubtitles fetches subtitle tracks to cacheDir and returns local paths.
-// Tracks that fail to download are skipped. Downloads run concurrently.
+// pickSubtitle chooses the one track to load: English (preferring the site's
+// default among several), otherwise the default track, otherwise the first.
+func pickSubtitle(subs []reanime.Subtitle) reanime.Subtitle {
+	best, score := subs[0], -1
+	for _, sub := range subs {
+		n := 0
+		if strings.HasPrefix(strings.ToLower(sub.Label), "english") {
+			n += 2
+		}
+		if sub.Default {
+			n++
+		}
+		if n > score {
+			best, score = sub, n
+		}
+	}
+	return best
+}
+
+// DownloadSubtitles fetches the preferred (English) subtitle track to cacheDir
+// and returns its local path.
 func DownloadSubtitles(ctx context.Context, httpClient *http.Client, cacheDir, slug string, episode int, media *reanime.Media) ([]SubtitleFile, error) {
 	if len(media.Subtitles) == 0 {
 		return nil, nil
@@ -63,22 +82,13 @@ func DownloadSubtitles(ctx context.Context, httpClient *http.Client, cacheDir, s
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	subs := append([]reanime.Subtitle(nil), media.Subtitles...)
-	// Keep the default track first.
-	for i := range subs {
-		if subs[i].Default && i > 0 {
-			s := subs[i]
-			copy(subs[1:i+1], subs[0:i])
-			subs[0] = s
-			break
-		}
-	}
+	sub := pickSubtitle(media.Subtitles)
 	origin := ""
 	if u, err := url.Parse(media.Referer); err == nil && u.Scheme != "" && u.Host != "" {
 		origin = u.Scheme + "://" + u.Host + "/"
 	}
-	fetch := func(subURL, referer string) ([]byte, int, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, subURL, nil)
+	fetch := func(referer string) ([]byte, int, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, sub.URL, nil)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -96,64 +106,32 @@ func DownloadSubtitles(ctx context.Context, httpClient *http.Client, cacheDir, s
 		return data, resp.StatusCode, err
 	}
 
-	type result struct {
-		file SubtitleFile
-		err  error
-		ok   bool
-	}
-	results := make([]result, len(subs))
-	var wg sync.WaitGroup
-	for i, sub := range subs {
-		wg.Add(1)
-		go func(i int, sub reanime.Subtitle) {
-			defer wg.Done()
-			data, status, err := fetch(sub.URL, media.Referer)
-			// Subtitle CDNs often expect the player origin rather than the embed URL.
-			if (err != nil || status < 200 || status >= 300) && origin != "" && origin != media.Referer {
-				if data2, status2, err2 := fetch(sub.URL, origin); err2 == nil && status2 >= 200 && status2 < 300 {
-					data, status, err = data2, status2, nil
-				}
-			}
-			if err != nil {
-				results[i].err = err
-				return
-			}
-			if status < 200 || status >= 300 {
-				results[i].err = fmt.Errorf("subtitle %s: HTTP %d", sub.Label, status)
-				return
-			}
-			label := sub.Label
-			if label == "" {
-				label = "Subtitle"
-			}
-			safe := strings.Trim(unsafeNameRE.ReplaceAllString(label, "-"), "-")
-			if safe == "" {
-				safe = "sub"
-			}
-			path := filepath.Join(dir, fmt.Sprintf("%s-ep%d-%02d-%s.vtt", slug, episode, i+1, safe))
-			if err := os.WriteFile(path, data, 0o644); err != nil {
-				results[i].err = err
-				return
-			}
-			results[i].file = SubtitleFile{Label: label, Path: path}
-			results[i].ok = true
-		}(i, sub)
-	}
-	wg.Wait()
-
-	files := make([]SubtitleFile, 0, len(subs))
-	var lastErr error
-	for _, r := range results {
-		if r.ok {
-			files = append(files, r.file)
-		} else if r.err != nil {
-			lastErr = r.err
+	data, status, err := fetch(media.Referer)
+	// Subtitle CDNs often expect the player origin rather than the embed URL.
+	if (err != nil || status < 200 || status >= 300) && origin != "" && origin != media.Referer {
+		if data2, status2, err2 := fetch(origin); err2 == nil && status2 >= 200 && status2 < 300 {
+			data, status, err = data2, status2, nil
 		}
 	}
-	if len(files) == 0 && lastErr != nil {
-		return nil, lastErr
+	if err != nil {
+		return nil, err
 	}
-	return files, nil
+	if status < 200 || status >= 300 {
+		return nil, fmt.Errorf("subtitle %s: HTTP %d", sub.Label, status)
+	}
+	label := sub.Label
+	if label == "" {
+		label = "Subtitle"
+	}
+	safe := strings.Trim(unsafeNameRE.ReplaceAllString(label, "-"), "-")
+	if safe == "" {
+		safe = "sub"
+	}
+	path := filepath.Join(dir, fmt.Sprintf("%s-ep%d-%s.vtt", slug, episode, safe))
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return nil, err
+	}
+	return []SubtitleFile{{Label: label, Path: path}}, nil
 }
 
 // PlayOptions carries everything needed to build a player command.

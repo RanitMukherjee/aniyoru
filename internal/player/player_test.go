@@ -135,7 +135,7 @@ func TestBuildSyncplayArgsHostWithPort(t *testing.T) {
 	}
 }
 
-func TestDownloadSubtitlesConcurrentAndDefaultFirst(t *testing.T) {
+func TestDownloadSubtitlesOnlyEnglish(t *testing.T) {
 	var mu sync.Mutex
 	hit := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -145,10 +145,6 @@ func TestDownloadSubtitlesConcurrentAndDefaultFirst(t *testing.T) {
 		// Simulate a CDN that only accepts the player origin.
 		if r.Header.Get("Referer") != "https://megaplay.buzz/" {
 			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		if r.URL.Path == "/slow.vtt" {
-			w.Write([]byte("WEBVTT\n"))
 			return
 		}
 		w.Write([]byte("WEBVTT\n"))
@@ -168,19 +164,13 @@ func TestDownloadSubtitlesConcurrentAndDefaultFirst(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DownloadSubtitles: %v", err)
 	}
-	if len(subs) != 3 {
-		t.Fatalf("got %d subtitles, want 3", len(subs))
+	if len(subs) != 1 || subs[0].Label != "English" {
+		t.Fatalf("subtitles = %+v, want only English", subs)
 	}
-	if subs[0].Label != "English" {
-		t.Errorf("default track should be first, got %q", subs[0].Label)
+	if data, err := os.ReadFile(subs[0].Path); err != nil || string(data) != "WEBVTT\n" {
+		t.Errorf("subtitle not written correctly: %v", err)
 	}
-	for _, s := range subs {
-		data, err := os.ReadFile(s.Path)
-		if err != nil || string(data) != "WEBVTT\n" {
-			t.Errorf("subtitle %q not written correctly: %v", s.Label, err)
-		}
-	}
-	if !strings.Contains(subs[2].Path, "Bad-label-with-spaces") {
-		t.Errorf("unsafe label not sanitized: %q", subs[2].Path)
+	if hit["/fr.vtt"] != 0 || hit["/de.vtt"] != 0 {
+		t.Errorf("other languages were downloaded: %v", hit)
 	}
 }
