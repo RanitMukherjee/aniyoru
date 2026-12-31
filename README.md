@@ -75,6 +75,7 @@ the next episode together.
 --name NAME                Syncplay nickname (default: OS username)
 --password PW              Syncplay server password
 --room ROOM                Room name (default: <anime-slug>-ep<N>)
+--sub-lang NAME            Subtitle language (default: english)
 --together                 Start with watch-together on
 --auto-skip=true|false     Skip intro/outro (default: true)
 --auto-next=true|false     Play the next episode (default: true)

@@ -49,13 +49,19 @@ type SubtitleFile struct {
 
 var unsafeNameRE = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
-// pickSubtitle chooses the one track to load: English (preferring the site's
-// default among several), otherwise the default track, otherwise the first.
-func pickSubtitle(subs []reanime.Subtitle) reanime.Subtitle {
+// pickSubtitle chooses the one track to load: the wanted language, otherwise
+// English, otherwise the default track, otherwise the first. Among equal
+// matches the site's default wins.
+func pickSubtitle(subs []reanime.Subtitle, lang string) reanime.Subtitle {
+	lang = strings.ToLower(strings.TrimSpace(lang))
 	best, score := subs[0], -1
 	for _, sub := range subs {
+		label := strings.ToLower(sub.Label)
 		n := 0
-		if strings.HasPrefix(strings.ToLower(sub.Label), "english") {
+		if lang != "" && strings.HasPrefix(label, lang) {
+			n += 4
+		}
+		if strings.HasPrefix(label, "english") {
 			n += 2
 		}
 		if sub.Default {
@@ -68,9 +74,9 @@ func pickSubtitle(subs []reanime.Subtitle) reanime.Subtitle {
 	return best
 }
 
-// DownloadSubtitles fetches the preferred (English) subtitle track to cacheDir
-// and returns its local path.
-func DownloadSubtitles(ctx context.Context, httpClient *http.Client, cacheDir, slug string, episode int, media *reanime.Media) ([]SubtitleFile, error) {
+// DownloadSubtitles fetches one subtitle track, in lang when available, to
+// cacheDir and returns its local path.
+func DownloadSubtitles(ctx context.Context, httpClient *http.Client, cacheDir, slug string, episode int, lang string, media *reanime.Media) ([]SubtitleFile, error) {
 	if len(media.Subtitles) == 0 {
 		return nil, nil
 	}
@@ -81,7 +87,7 @@ func DownloadSubtitles(ctx context.Context, httpClient *http.Client, cacheDir, s
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	sub := pickSubtitle(media.Subtitles)
+	sub := pickSubtitle(media.Subtitles, lang)
 	origin := ""
 	if u, err := url.Parse(media.Referer); err == nil && u.Scheme != "" && u.Host != "" {
 		origin = u.Scheme + "://" + u.Host + "/"

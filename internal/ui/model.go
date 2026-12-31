@@ -36,6 +36,7 @@ type Config struct {
 	SyncplayPort     string
 	SyncplayName     string
 	SyncplayPassword string
+	SubLang          string
 	DefaultAutoSkip  bool
 	DefaultAutoNext  bool
 	DefaultTogether  bool
@@ -251,7 +252,7 @@ func resolveCmd(cfg Config, slug, animeTitle string, ep reanime.Episode, lang, s
 		media.WatchURL = watchURL
 
 		var warn string
-		subs, subErr := player.DownloadSubtitles(ctx, nil, cfg.CacheDir, slug, ep.Number, media)
+		subs, subErr := player.DownloadSubtitles(ctx, nil, cfg.CacheDir, slug, ep.Number, cfg.SubLang, media)
 		if subErr != nil {
 			warn = "subtitle download failed: " + subErr.Error()
 		}

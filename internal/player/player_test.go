@@ -160,7 +160,7 @@ func TestDownloadSubtitlesOnlyEnglish(t *testing.T) {
 		},
 	}
 	dir := t.TempDir()
-	subs, err := DownloadSubtitles(context.Background(), srv.Client(), dir, "slug", 2, media)
+	subs, err := DownloadSubtitles(context.Background(), srv.Client(), dir, "slug", 2, "english", media)
 	if err != nil {
 		t.Fatalf("DownloadSubtitles: %v", err)
 	}
@@ -172,5 +172,24 @@ func TestDownloadSubtitlesOnlyEnglish(t *testing.T) {
 	}
 	if hit["/fr.vtt"] != 0 || hit["/de.vtt"] != 0 {
 		t.Errorf("other languages were downloaded: %v", hit)
+	}
+}
+
+func TestPickSubtitle(t *testing.T) {
+	subs := []reanime.Subtitle{
+		{Label: "French"},
+		{Label: "English", Default: true},
+		{Label: "Spanish (- European)"},
+	}
+	for lang, want := range map[string]string{
+		"french":  "French",
+		"Spanish": "Spanish (- European)",
+		"english": "English",
+		"hindi":   "English",
+		"":        "English",
+	} {
+		if got := pickSubtitle(subs, lang).Label; got != want {
+			t.Errorf("pickSubtitle(%q) = %q, want %q", lang, got, want)
+		}
 	}
 }

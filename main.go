@@ -118,6 +118,7 @@ func main() {
 	name := fs.String("name", defaultName(), "Syncplay username")
 	password := fs.String("password", "", "Syncplay server password")
 	room := fs.String("room", "", "Default Syncplay room (default: <anime-slug>-ep<N>)")
+	subLang := fs.String("sub-lang", "english", "subtitle language (falls back to English)")
 	autoSkip := fs.Bool("auto-skip", true, "Enable intro/outro auto-skip when timings exist")
 	autoNext := fs.Bool("auto-next", true, "Automatically play the next episode with the same settings")
 	together := fs.Bool("together", false, "Start in watch-together (Syncplay) mode")
@@ -146,6 +147,7 @@ func main() {
 		SyncplayPort:     *syncPort,
 		SyncplayName:     *name,
 		SyncplayPassword: *password,
+		SubLang:          *subLang,
 		DefaultAutoSkip:  *autoSkip,
 		DefaultAutoNext:  *autoNext,
 		DefaultTogether:  *together,
@@ -271,6 +273,7 @@ func runPlay(args []string) {
 	fs := flag.NewFlagSet("play", flag.ExitOnError)
 	lang, server, _, urlFlag := resolveFlags(fs)
 	mpvPath := fs.String("mpv", "mpv", "mpv executable")
+	subLang := fs.String("sub-lang", "english", "subtitle language")
 	noSkip := fs.Bool("no-skip", false, "disable intro/outro auto-skip")
 	dryRun := fs.Bool("dry-run", false, "print the mpv command and exit")
 	_ = fs.Parse(args)
@@ -304,7 +307,7 @@ func runPlay(args []string) {
 			}
 		}
 	}
-	subs, subErr := player.DownloadSubtitles(ctx, nil, cacheDir(), slug, ep, media)
+	subs, subErr := player.DownloadSubtitles(ctx, nil, cacheDir(), slug, ep, *subLang, media)
 	if subErr != nil {
 		fmt.Fprintln(os.Stderr, "warning: subtitles:", subErr)
 	}
