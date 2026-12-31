@@ -3,6 +3,7 @@ package ui
 import (
 	"testing"
 
+	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"aniyoru/internal/reanime"
@@ -11,10 +12,26 @@ import (
 
 func press(m *Model, keys ...tea.KeyMsg) *Model {
 	for _, k := range keys {
-		next, _ := m.Update(k)
+		next, cmd := m.Update(k)
 		m = next.(*Model)
+		deliverMatches(m, cmd)
 	}
 	return m
+}
+
+// deliverMatches runs the command so the list's filter results reach the model.
+func deliverMatches(m *Model, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	switch msg := cmd().(type) {
+	case tea.BatchMsg:
+		for _, c := range msg {
+			deliverMatches(m, c)
+		}
+	case list.FilterMatchesMsg:
+		m.Update(msg)
+	}
 }
 
 func TestLiveSearchSendsOnlyTheLatestQuery(t *testing.T) {
@@ -44,23 +61,24 @@ func TestEpisodeFilter(t *testing.T) {
 		m.anime.Episodes = append(m.anime.Episodes, reanime.Episode{Number: n})
 	}
 	m.anime.Episodes[6].Title = "Return by death"
+	m.setEpisodes()
 
 	m = press(m, runeKey('/'), runeKey('1'), runeKey('2'))
-	if m.epCursor != 11 || len(m.visible()) != 1 {
-		t.Fatalf("number filter: cursor=%d visible=%v", m.epCursor, m.visible())
+	if m.episodes.GlobalIndex() != 11 || len(m.episodes.VisibleItems()) != 1 {
+		t.Fatalf("number filter: index=%d visible=%d", m.episodes.GlobalIndex(), len(m.episodes.VisibleItems()))
 	}
 	m = press(m, tea.KeyMsg{Type: tea.KeyEsc})
-	if m.filtering || len(m.visible()) != 20 || m.epCursor != 11 {
+	if m.filtering() || len(m.episodes.VisibleItems()) != 20 || m.episodes.Index() != 11 {
 		t.Fatal("esc should restore the list and keep the selection")
 	}
 	m = press(m, runeKey('/'), runeKey('r'), runeKey('t'), runeKey('n'))
-	if m.epCursor != 6 {
-		t.Fatalf("fuzzy filter cursor = %d, want 6", m.epCursor)
+	if m.episodes.GlobalIndex() != 6 {
+		t.Fatalf("fuzzy filter index = %d, want 6", m.episodes.GlobalIndex())
 	}
 	// Letters that are shortcuts elsewhere are text here.
 	m = press(m, runeKey('q'), runeKey('j'))
-	if !m.filtering || m.filter.Value() != "rtnqj" {
-		t.Fatalf("filter = %q", m.filter.Value())
+	if !m.filtering() || m.episodes.FilterValue() != "rtnqj" {
+		t.Fatalf("filter = %q", m.episodes.FilterValue())
 	}
 }
 

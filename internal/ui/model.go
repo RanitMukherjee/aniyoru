@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/list"
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -60,8 +60,9 @@ type Model struct {
 	spinner   spinner.Model
 	search    textinput.Model
 	roomInput textinput.Model
-	filter    textinput.Model
-	filtering bool
+	results   list.Model
+	recent    list.Model
+	episodes  list.Model
 	searchSeq int
 	prefs     settings.Settings
 
@@ -72,16 +73,13 @@ type Model struct {
 
 	// search / browse
 	searchResults []reanime.Anime
-	searchCursor  int
 	history       []store.Entry
-	historyCursor int
 	showHistory   bool
 	searching     bool
 	lastQuery     string
 
 	// anime detail
 	anime       *reanime.AnimeDetail
-	epCursor    int
 	prefEpisode int
 	prefLang    string
 	prefServer  string
@@ -175,14 +173,7 @@ func New(cfg Config) *Model {
 	room.Width = 32
 	room.Prompt = "Room: "
 
-	filter := textinput.New()
-	filter.Placeholder = "type to filter"
-	filter.CharLimit = 60
-	filter.Width = 40
-	filter.Prompt = "Filter: "
-
 	m := &Model{
-		filter:    filter,
 		prefs:     cfg.Prefs,
 		cfg:       cfg,
 		view:      viewSearch,
@@ -197,6 +188,9 @@ func New(cfg Config) *Model {
 	if cfg.DefaultRoom != "" {
 		m.roomCustom = true
 	}
+	m.results, m.recent, m.episodes = newList(false), newList(true), newList(true)
+	m.episodes.Filter = episodeFilter
+	m.resize()
 	return m
 }
 
@@ -224,7 +218,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.search.Width = max(10, min(60, m.width-34))
 			m.roomInput.Width = max(8, min(24, m.width-24))
 		}
+		m.resize()
 		return m, nil
+
+	case list.FilterMatchesMsg:
+		var cmd tea.Cmd
+		if l := m.filterableList(); l != nil {
+			*l, cmd = l.Update(msg)
+		}
+		return m, cmd
 
 	case spinner.TickMsg:
 		var cmd tea.Cmd
@@ -246,22 +248,18 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.errMsg = ""
 			m.searchResults = msg.items
-			m.searchCursor = 0
+			m.setResults()
 			m.lastQuery = msg.keyword
 		}
 		return m, nil
 
 	case historyMsg:
+		var cmd tea.Cmd
 		if msg.err == nil {
 			m.history = msg.entries
-			if m.historyCursor >= len(m.history) {
-				m.historyCursor = max(0, len(m.history)-1)
-			}
-			if v := m.visible(); m.filtering && m.showHistory && len(v) > 0 && !slices.Contains(v, m.historyCursor) {
-				m.historyCursor = v[0]
-			}
+			cmd = tea.Batch(m.setHistory(), m.setEpisodes())
 		}
-		return m, nil
+		return m, cmd
 
 	case animeLoadedMsg:
 		m.loading = false
@@ -269,21 +267,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.errMsg = "Could not load anime: " + msg.err.Error()
 			return m, nil
 		}
-		m.stopFilter()
 		m.anime = msg.detail
 		m.view = viewAnime
 		m.errMsg = ""
-		m.epCursor = 0
-		if m.prefEpisode > 0 {
-			for i, ep := range m.anime.Episodes {
-				if ep.Number == m.prefEpisode {
-					m.epCursor = i
-					break
-				}
-			}
-		}
+		m.episodes.ResetFilter()
+		cmd := m.setEpisodes()
+		m.episodes.Select(max(0, m.episodeIndex(m.prefEpisode)))
 		m.status = ""
-		return m, nil
+		return m, cmd
 
 	case serversLoadedMsg:
 		wasAutoNext := m.autoNextPending
@@ -293,7 +284,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if wasAutoNext {
 				m.view = viewAnime
 				if idx := m.episodeIndex(msg.episode.Number); idx >= 0 {
-					m.epCursor = idx
+					m.episodes.Select(idx)
 				}
 				m.errMsg = fmt.Sprintf("Auto-next stopped: could not load server list for episode %d: %v", msg.episode.Number, msg.err)
 				m.status = ""
@@ -404,7 +395,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		// Keep language, server, auto-skip, watch-together and room, and start
 		// the next episode without showing the server picker.
-		m.epCursor = nextIdx
+		m.episodes.Select(nextIdx)
 		m.prefEpisode = 0
 		m.prefLang = ""
 		m.prefServer = ""

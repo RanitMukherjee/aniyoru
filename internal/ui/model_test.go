@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"aniyoru/internal/reanime"
@@ -34,17 +35,18 @@ func TestSearchTypingDoesNotTriggerShortcuts(t *testing.T) {
 func TestSearchArrowKeysMoveResults(t *testing.T) {
 	m := New(Config{})
 	m.searchResults = []reanime.Anime{{Title: "A"}, {Title: "B"}, {Title: "C"}}
+	m.setResults()
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
 	m = next.(*Model)
 	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
 	m = next.(*Model)
-	if m.searchCursor != 2 {
-		t.Fatalf("cursor = %d, want 2", m.searchCursor)
+	if m.results.Index() != 2 {
+		t.Fatalf("cursor = %d, want 2", m.results.Index())
 	}
 	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
 	m = next.(*Model)
-	if m.searchCursor != 1 {
-		t.Fatalf("cursor = %d, want 1", m.searchCursor)
+	if m.results.Index() != 1 {
+		t.Fatalf("cursor = %d, want 1", m.results.Index())
 	}
 }
 
@@ -54,6 +56,7 @@ func TestHistoryTabUsesShortcutsAndReturnsToSearch(t *testing.T) {
 		{Slug: "a", AnimeTitle: "A", Episode: 1},
 		{Slug: "b", AnimeTitle: "B", Episode: 2},
 	}
+	m.setHistory()
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyTab})
 	m = next.(*Model)
 	if !m.showHistory {
@@ -65,13 +68,13 @@ func TestHistoryTabUsesShortcutsAndReturnsToSearch(t *testing.T) {
 
 	next, _ = m.Update(runeKey('j'))
 	m = next.(*Model)
-	if m.historyCursor != 1 {
-		t.Fatalf("history cursor = %d, want 1", m.historyCursor)
+	if m.recent.Index() != 1 {
+		t.Fatalf("history cursor = %d, want 1", m.recent.Index())
 	}
 	next, _ = m.Update(runeKey('k'))
 	m = next.(*Model)
-	if m.historyCursor != 0 {
-		t.Fatalf("history cursor = %d, want 0", m.historyCursor)
+	if m.recent.Index() != 0 {
+		t.Fatalf("history cursor = %d, want 0", m.recent.Index())
 	}
 
 	_, cmd := m.Update(runeKey('q'))
@@ -94,18 +97,19 @@ func TestHistoryTabUsesShortcutsAndReturnsToSearch(t *testing.T) {
 	}
 }
 
-func TestListHeadingShowsScrollPosition(t *testing.T) {
-	m := New(Config{})
-	m.width = 100
-	items := make([]string, 25)
-	for i := range items {
-		items[i] = "row"
+func TestHeadingShowsCountAndPage(t *testing.T) {
+	l := newList(false)
+	l.SetSize(80, 10)
+	rows := make([]list.Item, 25)
+	for i := range rows {
+		rows[i] = row{label: "row"}
 	}
-	// windowStart(12, 25, 10) = 7 -> rows 8..17.
-	heading := stripANSI(m.listHeading("Results", 12, len(items), 10))
-	for _, want := range []string{"Results", "showing 8–17 of 25", "↑ 7 above", "↓ 8 below"} {
-		if !strings.Contains(heading, want) {
-			t.Errorf("heading %q missing %q", heading, want)
+	setRows(&l, rows)
+	l.Select(12)
+	got := stripANSI(heading("Results", l))
+	for _, want := range []string{"Results", "25 total", "page 2/3"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("heading %q missing %q", got, want)
 		}
 	}
 }
@@ -150,6 +154,7 @@ func newAutoNextModel(t *testing.T) *Model {
 			{Number: 2, Title: "Two", HasSub: true, HasDub: true, Token: "t2"},
 		},
 	}
+	m.setEpisodes()
 	m.episode = m.anime.Episodes[0]
 	m.view = viewServers
 	m.groups = reanime.ServerGroups{
@@ -215,8 +220,8 @@ func TestAutoNextKeepsSameConfig(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("auto-next should resolve the stream without waiting for Enter")
 	}
-	if m.view != viewServers || m.episode.Number != 2 || m.epCursor != 1 {
-		t.Fatalf("episode state wrong: view=%v ep=%d cursor=%d", m.view, m.episode.Number, m.epCursor)
+	if m.view != viewServers || m.episode.Number != 2 || m.episodes.Index() != 1 {
+		t.Fatalf("episode state wrong: view=%v ep=%d cursor=%d", m.view, m.episode.Number, m.episodes.Index())
 	}
 	if m.lang != "sub" {
 		t.Fatalf("lang = %q, want sub", m.lang)

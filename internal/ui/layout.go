@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/help"
+	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -90,20 +92,17 @@ func (m *Model) headerLine(parts ...string) string {
 	return line
 }
 
-// footer shows the keys that apply here, dropping those that do not fit.
+// footer shows the keys that apply here; help drops those that do not fit.
 func (m *Model) footer(keys [][2]string) string {
-	line := " "
+	bindings := make([]key.Binding, len(keys))
 	for i, kv := range keys {
-		part := keyStyle.Render(kv[0]) + " " + dimStyle.Render(kv[1])
-		if i > 0 {
-			part = dimStyle.Render(" • ") + part
-		}
-		if lipgloss.Width(line+part) > m.widthOrDefault() {
-			break
-		}
-		line += part
+		bindings[i] = key.NewBinding(key.WithKeys(kv[0]), key.WithHelp(kv[0], kv[1]))
 	}
-	return line
+	h := help.New()
+	h.Width = m.widthOrDefault() - 3
+	h.Styles.ShortKey, h.Styles.ShortDesc = keyStyle, dimStyle
+	h.Styles.ShortSeparator, h.Styles.Ellipsis = dimStyle, dimStyle
+	return " " + h.ShortHelpView(bindings)
 }
 
 // statusLines is always two lines, so the screen does not jump.

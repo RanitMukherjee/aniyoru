@@ -143,7 +143,7 @@ func (m *Model) startAutoNextResolve() (tea.Model, tea.Cmd) {
 	targetLang := m.autoNextLang
 	targetServer := m.autoNextServer
 	if idx := m.episodeIndex(m.episode.Number); idx >= 0 {
-		m.epCursor = idx
+		m.episodes.Select(idx)
 	}
 	m.prefEpisode = 0
 	m.prefLang = ""

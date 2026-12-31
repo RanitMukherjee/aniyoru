@@ -22,6 +22,8 @@ func TestScreensFitTheTerminal(t *testing.T) {
 			m.anime.Episodes = append(m.anime.Episodes, reanime.Episode{Number: n, Title: long, HasSub: true})
 			m.searchResults = append(m.searchResults, reanime.Anime{Title: long, Rating: "8.5", SubCount: "12"})
 		}
+		m.setResults()
+		m.setEpisodes()
 		m.groups = reanime.ServerGroups{Sub: []reanime.Server{{Name: "Vidstream-2"}, {Name: "HD"}}}
 		m.lang, m.together, m.room = "sub", true, "a-very-long-room-name-for-testing-ep1"
 		for _, v := range []viewState{viewSearch, viewAnime, viewServers} {

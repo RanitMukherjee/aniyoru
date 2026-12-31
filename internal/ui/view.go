@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/list"
+	"github.com/charmbracelet/bubbles/progress"
 	"github.com/charmbracelet/lipgloss"
 
 	"aniyoru/internal/store"
@@ -63,34 +65,35 @@ func progressText(e store.Entry) string {
 	return out
 }
 
+// progress maps episode number to watch history for the open anime.
+func (m *Model) progress() map[int]store.Entry {
+	out := make(map[int]store.Entry)
+	if m.anime == nil {
+		return out
+	}
+	for _, e := range m.history {
+		if e.Slug == m.anime.Slug {
+			out[e.Episode] = e
+		}
+	}
+	return out
+}
+
 func progressBar(e store.Entry, width int) string {
 	if e.Duration <= 0 {
 		return dimStyle.Render(progressText(e))
 	}
-	w := max(8, min(30, width))
-	done := min(w, max(0, int(e.Position/e.Duration*float64(w))))
+	bar := progress.New(progress.WithSolidFill("213"), progress.WithoutPercentage())
+	bar.Width = max(8, min(30, width))
+	bar.Full, bar.Empty, bar.EmptyColor = '━', '─', "240"
+	done := min(1, max(0, e.Position/e.Duration))
 	if watched(e) {
-		done = w
+		done = 1
 	}
-	return keyStyle.Render(strings.Repeat("━", done)) + dimStyle.Render(strings.Repeat("─", w-done)) +
-		"\n" + dimStyle.Render(progressText(e))
+	return bar.ViewAs(done) + "\n" + dimStyle.Render(progressText(e))
 }
 
 func (m *Model) viewSearch() string {
-	rows := make([]listItem, 0, len(m.searchResults))
-	visible := make([]int, 0, len(m.searchResults))
-	for i, a := range m.searchResults {
-		title := a.Title
-		if title == "" {
-			title = a.Slug
-		}
-		meta := ""
-		if a.Rating != "" {
-			meta = "★ " + a.Rating
-		}
-		rows = append(rows, listItem{Label: title, Meta: meta})
-		visible = append(visible, i)
-	}
 	title := "All anime"
 	if m.lastQuery != "" {
 		title = fmt.Sprintf("Results for “%s”", truncatePlain(m.lastQuery, 30))
@@ -99,13 +102,13 @@ func (m *Model) viewSearch() string {
 	if m.searching {
 		empty = "Searching..."
 	}
-	list := m.section(title, empty, rows, visible, m.searchCursor, m.listRows())
+	body := section(title, empty, m.results)
 
 	details := func(width int) string {
-		if m.searchCursor < 0 || m.searchCursor >= len(m.searchResults) {
+		if i := m.results.Index(); i < 0 || i >= len(m.searchResults) {
 			return dimStyle.Render("Nothing selected")
 		}
-		a := m.searchResults[m.searchCursor]
+		a := m.searchResults[m.results.Index()]
 		out := titleStyle.Render(wrap(a.Title, width)) + "\n\n"
 		if a.Rating != "" {
 			out += normalStyle.Render("★ "+a.Rating) + "\n"
@@ -128,35 +131,32 @@ func (m *Model) viewSearch() string {
 		return out
 	}
 
-	return m.frame([]string{"browse"}, tabs(false)+"   "+m.search.View(), m.body(list, details), [][2]string{
+	return m.frame([]string{"browse"}, tabs(false)+"   "+m.search.View(), m.body(body, details), [][2]string{
 		{"enter", "open"}, {"↑/↓", "select"}, {"tab", "history"}, {"esc", "clear"}, {"ctrl+c", "quit"},
 	})
 }
 
 // listKeys is the footer for a filterable list.
 func (m *Model) listKeys(rest ...[2]string) [][2]string {
-	if m.filtering {
+	if m.filtering() {
 		return [][2]string{{"enter", "open"}, {"↑/↓", "move"}, {"esc", "clear filter"}}
 	}
 	return append([][2]string{{"enter", "open"}, {"↑/↓", "move"}, {"/", "filter"}}, rest...)
 }
 
 func (m *Model) viewHistory() string {
-	rows := make([]listItem, 0, len(m.history))
-	for _, e := range m.history {
-		rows = append(rows, listItem{Label: fmt.Sprintf("%s  ·  EP %d", e.AnimeTitle, e.Episode), Meta: progressText(e)})
-	}
 	empty := "No history yet. Watch something first."
-	if m.filtering {
+	if m.filtering() {
 		empty = "Nothing matches."
 	}
-	list := m.section("Recently watched", empty, rows, m.visible(), m.historyCursor, m.listRows())
+	body := section("Recently watched", empty, m.recent)
 
 	details := func(width int) string {
-		if m.historyCursor < 0 || m.historyCursor >= len(m.history) {
+		index := m.recent.GlobalIndex()
+		if len(m.recent.VisibleItems()) == 0 || index >= len(m.history) {
 			return dimStyle.Render("Nothing selected")
 		}
-		e := m.history[m.historyCursor]
+		e := m.history[index]
 		out := titleStyle.Render(wrap(e.AnimeTitle, width)) + "\n\n" +
 			sectionStyle.Render("Episode "+strconv.Itoa(e.Episode)) + "\n"
 		if e.EpisodeTitle != "" {
@@ -167,10 +167,10 @@ func (m *Model) viewHistory() string {
 	}
 
 	sub := tabs(true)
-	if m.filtering {
-		sub += "   " + m.filter.View()
+	if m.filtering() {
+		sub += "   " + m.recent.FilterInput.View()
 	}
-	return m.frame([]string{"history"}, sub, m.body(list, details),
+	return m.frame([]string{"history"}, sub, m.body(body, details),
 		m.listKeys([2]string{"tab", "search"}, [2]string{"r", "reload"}, [2]string{"q", "quit"}))
 }
 
@@ -178,37 +178,21 @@ func (m *Model) viewAnime() string {
 	if m.anime == nil {
 		return m.headerLine("anime") + "\n\n" + dimStyle.Render("  No anime loaded.")
 	}
-	progress := make(map[int]store.Entry)
-	for _, e := range m.history {
-		if e.Slug == m.anime.Slug {
-			progress[e.Episode] = e
-		}
-	}
-	rows := make([]listItem, 0, len(m.anime.Episodes))
-	for _, ep := range m.anime.Episodes {
-		label := fmt.Sprintf("EP %02d", ep.Number)
-		if ep.Title != "" {
-			label += "  " + ep.Title
-		}
-		meta := ""
-		if e, ok := progress[ep.Number]; ok && e.Position > 5 {
-			meta = progressText(e)
-		}
-		rows = append(rows, listItem{Label: label, Meta: meta})
-	}
+	progress := m.progress()
 	empty := "No episodes found."
-	if m.filtering {
+	if m.filtering() {
 		empty = "Nothing matches."
 	}
-	list := m.section("Episodes", empty, rows, m.visible(), m.epCursor, m.listRows())
+	body := section("Episodes", empty, m.episodes)
 
 	details := func(width int) string {
 		out := titleStyle.Render(wrap(m.anime.Title, width)) + "\n" +
 			dimStyle.Render(episodeCountLabel(len(m.anime.Episodes))) + "\n\n"
-		if m.epCursor < 0 || m.epCursor >= len(m.anime.Episodes) {
+		index := m.episodes.GlobalIndex()
+		if len(m.episodes.VisibleItems()) == 0 || index >= len(m.anime.Episodes) {
 			return out
 		}
-		ep := m.anime.Episodes[m.epCursor]
+		ep := m.anime.Episodes[index]
 		out += sectionStyle.Render("Episode "+strconv.Itoa(ep.Number)) + "\n"
 		if ep.Title != "" {
 			out += normalStyle.Render(wrap(ep.Title, width)) + "\n"
@@ -228,10 +212,10 @@ func (m *Model) viewAnime() string {
 	}
 
 	sub := dimStyle.Render(truncatePlain(m.anime.Title, max(10, m.widthOrDefault()-50)))
-	if m.filtering {
-		sub = m.filter.View()
+	if m.filtering() {
+		sub = m.episodes.FilterInput.View()
 	}
-	return m.frame([]string{"browse", truncatePlain(m.anime.Title, 50)}, sub, m.body(list, details),
+	return m.frame([]string{"browse", truncatePlain(m.anime.Title, 50)}, sub, m.body(body, details),
 		m.listKeys([2]string{"esc", "back"}, [2]string{"q", "quit"}))
 }
 
@@ -295,18 +279,19 @@ func (m *Model) viewServers() string {
 		}
 	}
 
-	servers := m.currentServers()
-	rows := make([]listItem, 0, len(servers))
-	visible := make([]int, 0, len(servers))
-	for i, s := range servers {
-		rows = append(rows, listItem{Label: s.Name, Meta: serverMeta(s.Name)})
-		visible = append(visible, i)
+	rows := []list.Item{}
+	for _, srv := range m.currentServers() {
+		rows = append(rows, row{label: srv.Name, meta: serverMeta(srv.Name)})
 	}
-	maxRows := max(3, min(len(rows), 8))
-	list := m.section("Servers", "No servers for this language.", rows, visible, m.serverCursor, maxRows)
+	mainW, _ := m.panes()
+	servers := newList(false)
+	servers.SetSize(textWidth(mainW), max(3, min(len(rows), 8)))
+	setRows(&servers, rows)
+	servers.Select(m.serverCursor)
+	left := section("Servers", "No servers for this language.", servers)
 	main, side := m.panes()
 	if side == 0 { // no details pane: options go under the servers
-		list += "\n\n" + m.options(textWidth(main))
+		left += "\n\n" + m.options(textWidth(main))
 	}
 
 	epTitle := fmt.Sprintf("Episode %d", m.episode.Number)
@@ -321,5 +306,5 @@ func (m *Model) viewServers() string {
 		keys = [][2]string{{"enter", "save room"}, {"esc", "cancel"}}
 	}
 	return m.frame([]string{"browse", truncatePlain(animeTitle, 30), fmt.Sprintf("episode %d", m.episode.Number)},
-		sub, m.body(list, m.options), keys)
+		sub, m.body(left, m.options), keys)
 }

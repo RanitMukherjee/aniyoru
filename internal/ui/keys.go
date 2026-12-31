@@ -18,19 +18,9 @@ func (m *Model) updateSearch(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd)
 		m.search.Blur()
 		m.errMsg = ""
 		m.status = ""
-		if m.historyCursor >= len(m.history) {
-			m.historyCursor = max(0, len(m.history)-1)
-		}
 		return m, loadHistoryCmd(m.cfg.Store)
-	case "up":
-		if m.searchCursor > 0 {
-			m.searchCursor--
-		}
-		return m, nil
-	case "down":
-		if m.searchCursor < len(m.searchResults)-1 {
-			m.searchCursor++
-		}
+	case "up", "down", "pgup", "pgdown":
+		navigate(&m.results, key)
 		return m, nil
 	case "enter":
 		query := strings.TrimSpace(m.search.Value())
@@ -47,7 +37,7 @@ func (m *Model) updateSearch(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd)
 		if len(m.searchResults) == 0 {
 			return m, nil
 		}
-		item := m.searchResults[m.searchCursor]
+		item := m.searchResults[m.results.Index()]
 		m.prefEpisode = 0
 		m.prefLang = ""
 		m.prefServer = ""
@@ -85,9 +75,8 @@ func (m *Model) updateSearch(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd)
 // updateHistory handles keys while the History tab is active. The search
 // field is blurred here, so j/k/r/q can safely act as shortcuts.
 func (m *Model) updateHistory(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd) {
-	page := max(1, m.listRows()-1)
-	if m.filtering {
-		cmd, open := m.updateFilter(key, &m.historyCursor)
+	if m.filtering() {
+		cmd, open := updateFilter(&m.recent, key)
 		if !open {
 			return m, cmd
 		}
@@ -95,39 +84,22 @@ func (m *Model) updateHistory(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd
 	}
 	switch keyStr {
 	case "/":
-		return m, m.startFilter()
+		var cmd tea.Cmd
+		m.recent, cmd = m.recent.Update(key)
+		return m, cmd
 	case "tab", "esc", "left", "shift+tab":
 		m.showHistory = false
 		m.errMsg = ""
 		m.status = ""
 		return m, m.search.Focus()
-	case "up", "k":
-		if m.historyCursor > 0 {
-			m.historyCursor--
-		}
-		return m, nil
-	case "down", "j":
-		if m.historyCursor < len(m.history)-1 {
-			m.historyCursor++
-		}
-		return m, nil
-	case "pgup":
-		m.historyCursor = max(0, m.historyCursor-page)
-		return m, nil
-	case "pgdown":
-		m.historyCursor = min(max(0, len(m.history)-1), m.historyCursor+page)
-		return m, nil
-	case "home":
-		m.historyCursor = 0
-		return m, nil
-	case "end":
-		m.historyCursor = max(0, len(m.history)-1)
+	case "up", "k", "down", "j", "pgup", "pgdown", "home", "end":
+		navigate(&m.recent, key)
 		return m, nil
 	case "enter":
 		if len(m.history) == 0 {
 			return m, nil
 		}
-		entry := m.history[m.historyCursor]
+		entry := m.history[m.recent.Index()]
 		m.prefEpisode = entry.Episode
 		m.prefLang = entry.Lang
 		m.prefServer = entry.Server
@@ -145,8 +117,8 @@ func (m *Model) updateHistory(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd
 }
 
 func (m *Model) updateAnime(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd) {
-	if m.filtering {
-		cmd, open := m.updateFilter(key, &m.epCursor)
+	if m.filtering() {
+		cmd, open := updateFilter(&m.episodes, key)
 		if !open {
 			return m, cmd
 		}
@@ -154,29 +126,25 @@ func (m *Model) updateAnime(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd) 
 	}
 	switch keyStr {
 	case "/":
-		return m, m.startFilter()
+		var cmd tea.Cmd
+		m.episodes, cmd = m.episodes.Update(key)
+		return m, cmd
 	case "esc":
 		m.view = viewSearch
 		m.errMsg = ""
 		m.status = ""
 		return m, nil
-	case "up", "k":
-		if m.epCursor > 0 {
-			m.epCursor--
-		}
-		return m, nil
-	case "down", "j":
-		if m.anime != nil && m.epCursor < len(m.anime.Episodes)-1 {
-			m.epCursor++
-		}
+	case "up", "k", "down", "j", "pgup", "pgdown", "home", "end":
+		navigate(&m.episodes, key)
 		return m, nil
 	case "q":
 		return m, tea.Quit
 	case "enter":
-		if m.anime == nil || m.epCursor < 0 || m.epCursor >= len(m.anime.Episodes) {
+		index := m.episodes.Index()
+		if m.anime == nil || index < 0 || index >= len(m.anime.Episodes) {
 			return m, nil
 		}
-		ep := m.anime.Episodes[m.epCursor]
+		ep := m.anime.Episodes[index]
 		if ep.Number != m.prefEpisode {
 			m.prefLang = ""
 			m.prefServer = ""
