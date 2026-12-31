@@ -87,12 +87,12 @@ func (m *Model) updateHistory(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd
 		var cmd tea.Cmd
 		m.recent, cmd = m.recent.Update(key)
 		return m, cmd
-	case "tab", "esc", "left", "shift+tab":
+	case "tab", "esc", "shift+tab":
 		m.showHistory = false
 		m.errMsg = ""
 		m.status = ""
 		return m, m.search.Focus()
-	case "up", "k", "down", "j", "pgup", "pgdown", "home", "end":
+	case "up", "k", "down", "j", "left", "right", "pgup", "pgdown", "home", "end":
 		navigate(&m.recent, key)
 		return m, nil
 	case "enter":
@@ -134,7 +134,7 @@ func (m *Model) updateAnime(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd) 
 		m.errMsg = ""
 		m.status = ""
 		return m, nil
-	case "up", "k", "down", "j", "pgup", "pgdown", "home", "end":
+	case "up", "k", "down", "j", "left", "right", "pgup", "pgdown", "home", "end":
 		navigate(&m.episodes, key)
 		return m, nil
 	case "q":

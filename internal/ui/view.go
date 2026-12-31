@@ -141,7 +141,7 @@ func (m *Model) listKeys(rest ...[2]string) [][2]string {
 	if m.filtering() {
 		return [][2]string{{"enter", "open"}, {"↑/↓", "move"}, {"esc", "clear filter"}}
 	}
-	return append([][2]string{{"enter", "open"}, {"↑/↓", "move"}, {"/", "filter"}}, rest...)
+	return append([][2]string{{"enter", "open"}, {"↑/↓", "move"}, {"←/→", "page"}, {"/", "filter"}}, rest...)
 }
 
 func (m *Model) viewHistory() string {

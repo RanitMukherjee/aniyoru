@@ -96,3 +96,21 @@ func TestServerScreenChoicesAreRemembered(t *testing.T) {
 		t.Fatalf("saved = %+v", saved)
 	}
 }
+
+func TestArrowKeysPageThroughEpisodes(t *testing.T) {
+	m := New(Config{})
+	m.view = viewAnime
+	m.anime = &reanime.AnimeDetail{Slug: "s"}
+	for n := 1; n <= 100; n++ {
+		m.anime.Episodes = append(m.anime.Episodes, reanime.Episode{Number: n})
+	}
+	m.setEpisodes()
+	m = press(m, tea.KeyMsg{Type: tea.KeyRight})
+	if m.episodes.Paginator.Page != 1 {
+		t.Fatalf("page after right = %d", m.episodes.Paginator.Page)
+	}
+	m = press(m, tea.KeyMsg{Type: tea.KeyLeft})
+	if m.episodes.Paginator.Page != 0 {
+		t.Fatalf("page after left = %d", m.episodes.Paginator.Page)
+	}
+}
