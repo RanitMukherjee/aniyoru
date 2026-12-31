@@ -10,7 +10,7 @@ import (
 
 func (m *Model) updateSearch(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd) {
 	if m.showHistory {
-		return m.updateHistory(keyStr)
+		return m.updateHistory(key, keyStr)
 	}
 	switch keyStr {
 	case "tab":
@@ -33,11 +33,12 @@ func (m *Model) updateSearch(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd)
 		}
 		return m, nil
 	case "enter":
-		if m.searching {
-			return m, nil
-		}
 		query := strings.TrimSpace(m.search.Value())
 		if query != m.lastQuery {
+			if m.searching {
+				return m, nil
+			}
+			m.searchSeq++
 			m.searching = true
 			m.errMsg = ""
 			m.status = ""
@@ -63,6 +64,7 @@ func (m *Model) updateSearch(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd)
 		m.status = ""
 		if strings.TrimSpace(m.search.Value()) != "" {
 			m.search.SetValue("")
+			m.searchSeq++
 			m.searching = true
 			return m, loadBrowseCmd(m.cfg.Client, "")
 		}
@@ -71,16 +73,29 @@ func (m *Model) updateSearch(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd)
 	// Every other key, including j/k/r/q, is text while the search field is
 	// focused. Vim navigation and single-letter shortcuts only apply in the
 	// history list and the other views.
+	before := strings.TrimSpace(m.search.Value())
 	var cmd tea.Cmd
 	m.search, cmd = m.search.Update(key)
+	if strings.TrimSpace(m.search.Value()) != before {
+		return m, tea.Batch(cmd, m.scheduleSearch())
+	}
 	return m, cmd
 }
 
 // updateHistory handles keys while the History tab is active. The search
 // field is blurred here, so j/k/r/q can safely act as shortcuts.
-func (m *Model) updateHistory(keyStr string) (tea.Model, tea.Cmd) {
+func (m *Model) updateHistory(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd) {
 	page := max(1, m.listRows()-1)
+	if m.filtering {
+		cmd, open := m.updateFilter(key, &m.historyCursor)
+		if !open {
+			return m, cmd
+		}
+		keyStr = "enter"
+	}
 	switch keyStr {
+	case "/":
+		return m, m.startFilter()
 	case "tab", "esc", "left", "shift+tab":
 		m.showHistory = false
 		m.errMsg = ""
@@ -130,7 +145,16 @@ func (m *Model) updateHistory(keyStr string) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) updateAnime(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd) {
+	if m.filtering {
+		cmd, open := m.updateFilter(key, &m.epCursor)
+		if !open {
+			return m, cmd
+		}
+		keyStr = "enter"
+	}
 	switch keyStr {
+	case "/":
+		return m, m.startFilter()
 	case "esc":
 		m.view = viewSearch
 		m.errMsg = ""
@@ -178,11 +202,13 @@ func (m *Model) updateServers(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd
 	case "up", "k":
 		if m.serverCursor > 0 {
 			m.serverCursor--
+			m.rememberServer()
 		}
 		return m, nil
 	case "down", "j":
 		if m.serverCursor < len(servers)-1 {
 			m.serverCursor++
+			m.rememberServer()
 		}
 		return m, nil
 	case "l":
@@ -206,15 +232,23 @@ func (m *Model) updateServers(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd
 			m.serverCursor = preferredServerIndex(newServers)
 		}
 		m.status = ""
+		m.prefs.Lang = m.lang
+		m.savePrefs()
 		return m, nil
 	case "a":
 		m.autoSkip = !m.autoSkip
+		m.prefs.AutoSkip = m.autoSkip
+		m.savePrefs()
 		return m, nil
 	case "n":
 		m.autoNext = !m.autoNext
+		m.prefs.AutoNext = m.autoNext
+		m.savePrefs()
 		return m, nil
 	case "t":
 		m.together = !m.together
+		m.prefs.Together = m.together
+		m.savePrefs()
 		if m.together && (!m.roomCustom || m.room == "") && m.anime != nil {
 			m.room = defaultRoomName(m.anime.Slug, m.episode.Number)
 		}
@@ -246,4 +280,20 @@ func (m *Model) updateServers(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd
 		return m, resolveCmd(m.cfg, slug, animeTitle, m.episode, m.lang, srv.ID, srv.Name, m.autoSkip, m.together, m.room)
 	}
 	return m, nil
+}
+
+func (m *Model) rememberServer() {
+	if srv, ok := m.selectedServer(); ok {
+		m.prefs.Server = srv.Name
+		m.savePrefs()
+	}
+}
+
+func (m *Model) savePrefs() {
+	if m.cfg.SavePrefs == nil {
+		return
+	}
+	if err := m.cfg.SavePrefs(m.prefs); err != nil {
+		m.errMsg = "Could not save settings: " + err.Error()
+	}
 }

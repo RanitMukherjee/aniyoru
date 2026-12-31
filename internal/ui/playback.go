@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os/exec"
@@ -69,7 +70,7 @@ func (m *Model) applyServerDefaults() {
 		m.serverCursor = 0
 		return
 	}
-	if idx := findServerIndex(servers, m.prefServer); idx >= 0 {
+	if idx := findServerIndex(servers, cmp.Or(m.prefServer, m.prefs.Server)); idx >= 0 {
 		m.serverCursor = idx
 	} else {
 		m.serverCursor = preferredServerIndex(servers)

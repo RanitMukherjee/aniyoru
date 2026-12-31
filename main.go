@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"flag"
@@ -17,6 +18,7 @@ import (
 
 	"aniyoru/internal/player"
 	"aniyoru/internal/reanime"
+	"aniyoru/internal/settings"
 	"aniyoru/internal/store"
 	"aniyoru/internal/ui"
 	"aniyoru/internal/update"
@@ -52,6 +54,13 @@ func cacheDir() string {
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".cache", "aniyoru")
+}
+
+func settingsPath() string { return filepath.Join(configDir(), "settings.json") }
+
+func rememberedSubLang() string {
+	s, _ := settings.Load(settingsPath())
+	return s.SubLang
 }
 
 func defaultName() string {
@@ -110,18 +119,24 @@ func main() {
 		}
 	}
 
+	prefsPath := settingsPath()
+	prefs, prefsErr := settings.Load(prefsPath)
+	if prefsErr != nil {
+		fmt.Fprintln(os.Stderr, "warning: using default settings:", prefsErr)
+	}
+
 	fs := flag.NewFlagSet("aniyoru", flag.ExitOnError)
 	mpvPath := fs.String("mpv", "mpv", "mpv executable")
 	syncplayPath := fs.String("syncplay", "syncplay", "Syncplay executable")
 	syncHost := fs.String("syncplay-host", "syncplay.pl", "Syncplay server host")
 	syncPort := fs.String("syncplay-port", "8999", "Syncplay server port")
-	name := fs.String("name", defaultName(), "Syncplay username")
+	name := fs.String("name", cmp.Or(prefs.Name, defaultName()), "Syncplay username (remembered)")
 	password := fs.String("password", "", "Syncplay server password")
 	room := fs.String("room", "", "Default Syncplay room (default: <anime-slug>-ep<N>)")
-	subLang := fs.String("sub-lang", "english", "subtitle language (falls back to English)")
-	autoSkip := fs.Bool("auto-skip", true, "Enable intro/outro auto-skip when timings exist")
-	autoNext := fs.Bool("auto-next", true, "Automatically play the next episode with the same settings")
-	together := fs.Bool("together", false, "Start in watch-together (Syncplay) mode")
+	subLang := fs.String("sub-lang", prefs.SubLang, "subtitle language, falls back to English (remembered)")
+	autoSkip := fs.Bool("auto-skip", prefs.AutoSkip, "Enable intro/outro auto-skip when timings exist")
+	autoNext := fs.Bool("auto-next", prefs.AutoNext, "Automatically play the next episode with the same settings")
+	together := fs.Bool("together", prefs.Together, "Start in watch-together (Syncplay) mode")
 	autoUpdate := fs.Bool("auto-update", true, "Check GitHub releases and install updates automatically")
 	repoFlag := fs.String("repo", "", "GitHub repository owner/name for updates (default: built-in or ANIYORU_REPO)")
 	showVersion := fs.Bool("version", false, "print version and exit")
@@ -129,6 +144,28 @@ func main() {
 	if *showVersion {
 		fmt.Println("aniyoru", version)
 		return
+	}
+
+	// Name and subtitle language cannot be changed in the app, so passing the
+	// flag saves them. Other flags apply to this run only.
+	remember := false
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "name":
+			prefs.Name, remember = *name, true
+		case "sub-lang":
+			prefs.SubLang, remember = *subLang, true
+		}
+	})
+	// A damaged settings file is left for the user to fix, not overwritten.
+	var savePrefs func(settings.Settings) error
+	if prefsErr == nil {
+		savePrefs = func(s settings.Settings) error { return settings.Save(prefsPath, s) }
+		if remember {
+			if err := savePrefs(prefs); err != nil {
+				fmt.Fprintln(os.Stderr, "warning: could not save settings:", err)
+			}
+		}
 	}
 
 	st, err := store.Open(filepath.Join(dataDir(), "history.db"))
@@ -148,6 +185,8 @@ func main() {
 		SyncplayName:     *name,
 		SyncplayPassword: *password,
 		SubLang:          *subLang,
+		Prefs:            prefs,
+		SavePrefs:        savePrefs,
 		DefaultAutoSkip:  *autoSkip,
 		DefaultAutoNext:  *autoNext,
 		DefaultTogether:  *together,
@@ -273,7 +312,7 @@ func runPlay(args []string) {
 	fs := flag.NewFlagSet("play", flag.ExitOnError)
 	lang, server, _, urlFlag := resolveFlags(fs)
 	mpvPath := fs.String("mpv", "mpv", "mpv executable")
-	subLang := fs.String("sub-lang", "english", "subtitle language")
+	subLang := fs.String("sub-lang", rememberedSubLang(), "subtitle language")
 	noSkip := fs.Bool("no-skip", false, "disable intro/outro auto-skip")
 	dryRun := fs.Bool("dry-run", false, "print the mpv command and exit")
 	_ = fs.Parse(args)

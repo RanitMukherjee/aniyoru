@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/spinner"
@@ -13,6 +14,7 @@ import (
 
 	"aniyoru/internal/player"
 	"aniyoru/internal/reanime"
+	"aniyoru/internal/settings"
 	"aniyoru/internal/store"
 )
 
@@ -35,14 +37,17 @@ type Config struct {
 	SyncplayName     string
 	SyncplayPassword string
 	SubLang          string
-	DefaultAutoSkip  bool
-	DefaultAutoNext  bool
-	DefaultTogether  bool
-	DefaultRoom      string
-	ConfigDir        string
-	CacheDir         string
-	BinaryPath       string
-	UpdateNotice     string
+	// Prefs are the remembered choices; SavePrefs stores changes made in the app.
+	Prefs           settings.Settings
+	SavePrefs       func(settings.Settings) error
+	DefaultAutoSkip bool
+	DefaultAutoNext bool
+	DefaultTogether bool
+	DefaultRoom     string
+	ConfigDir       string
+	CacheDir        string
+	BinaryPath      string
+	UpdateNotice    string
 }
 
 // Model is the Bubble Tea model.
@@ -56,6 +61,10 @@ type Model struct {
 	spinner   spinner.Model
 	search    textinput.Model
 	roomInput textinput.Model
+	filter    textinput.Model
+	filtering bool
+	searchSeq int
+	prefs     settings.Settings
 
 	loading     bool
 	loadingText string
@@ -167,7 +176,15 @@ func New(cfg Config) *Model {
 	room.Width = 32
 	room.Prompt = "Room: "
 
+	filter := textinput.New()
+	filter.Placeholder = "type to filter"
+	filter.CharLimit = 60
+	filter.Width = 40
+	filter.Prompt = "Filter: "
+
 	m := &Model{
+		filter:    filter,
+		prefs:     cfg.Prefs,
 		cfg:       cfg,
 		view:      viewSearch,
 		spinner:   sp,
@@ -215,10 +232,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.spinner, cmd = m.spinner.Update(msg)
 		return m, cmd
 
+	case searchTickMsg:
+		return m, m.liveSearch(msg)
+
 	case browseMsg:
 		// Ignore a late response for an old query (for example the initial
 		// browse-all request) if the user has already changed the search box.
-		if !m.showHistory && msg.keyword != strings.TrimSpace(m.search.Value()) {
+		if msg.keyword != strings.TrimSpace(m.search.Value()) {
 			return m, nil
 		}
 		m.searching = false
@@ -233,11 +253,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case historyMsg:
-		m.searching = false
 		if msg.err == nil {
 			m.history = msg.entries
 			if m.historyCursor >= len(m.history) {
 				m.historyCursor = max(0, len(m.history)-1)
+			}
+			if v := m.visible(); m.filtering && m.showHistory && len(v) > 0 && !slices.Contains(v, m.historyCursor) {
+				m.historyCursor = v[0]
 			}
 		}
 		return m, nil
@@ -248,6 +270,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.errMsg = "Could not load anime: " + msg.err.Error()
 			return m, nil
 		}
+		m.stopFilter()
 		m.anime = msg.detail
 		m.view = viewAnime
 		m.errMsg = ""
@@ -287,6 +310,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.prefLang != "" && m.groups.Has(m.prefLang) {
 			m.lang = m.prefLang
+		} else if m.prefs.Lang != "" && m.groups.Has(m.prefs.Lang) {
+			m.lang = m.prefs.Lang
 		} else if m.groups.Has("sub") {
 			m.lang = "sub"
 		} else if m.groups.Has("dub") {
