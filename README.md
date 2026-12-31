@@ -43,6 +43,15 @@ aniyoru --auto-update=false   # skip the startup check
 The binary's folder must be writable by your user. Source builds do not
 auto-update.
 
+## Finding things and settings
+
+- Search results update as you type.
+- Press `/` to filter the episode or history list. A number jumps to that
+  episode.
+- Sub or dub, server, auto-skip, auto-next and watch together are remembered
+  between launches, as are `--name` and `--sub-lang` once passed. They are kept
+  in `~/.config/aniyoru/settings.json`.
+
 ## Watch together
 
 1. Both people run `aniyoru` and open the same anime and episode.

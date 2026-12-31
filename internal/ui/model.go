@@ -10,7 +10,6 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"aniyoru/internal/player"
 	"aniyoru/internal/reanime"
@@ -164,7 +163,7 @@ func New(cfg Config) *Model {
 	sp := spinner.New(spinner.WithSpinner(spinner.Dot))
 
 	search := textinput.New()
-	search.Placeholder = "Search anime (leave empty for browse)"
+	search.Placeholder = "type to search"
 	search.CharLimit = 100
 	search.Width = 60
 	search.Prompt = "Search: "
@@ -222,8 +221,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		if m.width > 20 {
-			m.search.Width = min(60, m.width-14)
-			m.roomInput.Width = min(40, m.width-24)
+			m.search.Width = max(10, min(60, m.width-34))
+			m.roomInput.Width = max(8, min(24, m.width-24))
 		}
 		return m, nil
 
@@ -283,7 +282,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		}
-		m.status = episodeCountLabel(len(m.anime.Episodes))
+		m.status = ""
 		return m, nil
 
 	case serversLoadedMsg:
@@ -474,16 +473,3 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // ---- view helpers ----
-
-var (
-	titleStyle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("212"))
-	headerStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("230")).Background(lipgloss.Color("57")).Padding(0, 1)
-	selectedStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("230")).Background(lipgloss.Color("62"))
-	normalStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("252"))
-	dimStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
-	okStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("42"))
-	keyStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("212"))
-	errStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
-	badgeStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("81"))
-	sectionStyle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("81"))
-)
