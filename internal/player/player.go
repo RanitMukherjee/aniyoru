@@ -1,0 +1,382 @@
+package player
+
+import (
+	"bufio"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"aniyoru/internal/reanime"
+)
+
+//go:embed skip.lua
+var skipLua string
+
+// EnsureSkipScript writes the bundled mpv Lua script into configDir.
+func EnsureSkipScript(configDir string) (string, error) {
+	if err := os.MkdirAll(configDir, 0o755); err != nil {
+		return "", err
+	}
+	path := filepath.Join(configDir, "aniyoru_skip.lua")
+	// Remove the old hyphenated filename from earlier builds.
+	_ = os.Remove(filepath.Join(configDir, "reanime-skip.lua"))
+	existing, err := os.ReadFile(path)
+	if err != nil || string(existing) != skipLua {
+		if err := os.WriteFile(path, []byte(skipLua), 0o644); err != nil {
+			return "", err
+		}
+	}
+	return path, nil
+}
+
+// SubtitleFile is a downloaded local subtitle track.
+type SubtitleFile struct {
+	Label string
+	Path  string
+}
+
+var unsafeNameRE = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// DownloadSubtitles fetches subtitle tracks to cacheDir and returns local paths.
+// Tracks that fail to download are skipped. Downloads run concurrently.
+func DownloadSubtitles(ctx context.Context, httpClient *http.Client, cacheDir, slug string, episode int, media *reanime.Media) ([]SubtitleFile, error) {
+	if len(media.Subtitles) == 0 {
+		return nil, nil
+	}
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 12 * time.Second}
+	}
+	dir := filepath.Join(cacheDir, "subs")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	subs := append([]reanime.Subtitle(nil), media.Subtitles...)
+	// Keep the default track first.
+	for i := range subs {
+		if subs[i].Default && i > 0 {
+			s := subs[i]
+			copy(subs[1:i+1], subs[0:i])
+			subs[0] = s
+			break
+		}
+	}
+	origin := ""
+	if u, err := url.Parse(media.Referer); err == nil && u.Scheme != "" && u.Host != "" {
+		origin = u.Scheme + "://" + u.Host + "/"
+	}
+	fetch := func(subURL, referer string) ([]byte, int, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, subURL, nil)
+		if err != nil {
+			return nil, 0, err
+		}
+		req.Header.Set("User-Agent", reanime.UserAgent)
+		req.Header.Set("Accept", "*/*")
+		if referer != "" {
+			req.Header.Set("Referer", referer)
+		}
+		resp, err := httpClient.Do(req)
+		if err != nil {
+			return nil, 0, err
+		}
+		defer resp.Body.Close()
+		data, err := io.ReadAll(resp.Body)
+		return data, resp.StatusCode, err
+	}
+
+	type result struct {
+		file SubtitleFile
+		err  error
+		ok   bool
+	}
+	results := make([]result, len(subs))
+	var wg sync.WaitGroup
+	for i, sub := range subs {
+		wg.Add(1)
+		go func(i int, sub reanime.Subtitle) {
+			defer wg.Done()
+			data, status, err := fetch(sub.URL, media.Referer)
+			// Subtitle CDNs often expect the player origin rather than the embed URL.
+			if (err != nil || status < 200 || status >= 300) && origin != "" && origin != media.Referer {
+				if data2, status2, err2 := fetch(sub.URL, origin); err2 == nil && status2 >= 200 && status2 < 300 {
+					data, status, err = data2, status2, nil
+				}
+			}
+			if err != nil {
+				results[i].err = err
+				return
+			}
+			if status < 200 || status >= 300 {
+				results[i].err = fmt.Errorf("subtitle %s: HTTP %d", sub.Label, status)
+				return
+			}
+			label := sub.Label
+			if label == "" {
+				label = "Subtitle"
+			}
+			safe := strings.Trim(unsafeNameRE.ReplaceAllString(label, "-"), "-")
+			if safe == "" {
+				safe = "sub"
+			}
+			path := filepath.Join(dir, fmt.Sprintf("%s-ep%d-%02d-%s.vtt", slug, episode, i+1, safe))
+			if err := os.WriteFile(path, data, 0o644); err != nil {
+				results[i].err = err
+				return
+			}
+			results[i].file = SubtitleFile{Label: label, Path: path}
+			results[i].ok = true
+		}(i, sub)
+	}
+	wg.Wait()
+
+	files := make([]SubtitleFile, 0, len(subs))
+	var lastErr error
+	for _, r := range results {
+		if r.ok {
+			files = append(files, r.file)
+		} else if r.err != nil {
+			lastErr = r.err
+		}
+	}
+	if len(files) == 0 && lastErr != nil {
+		return nil, lastErr
+	}
+	return files, nil
+}
+
+// PlayOptions carries everything needed to build a player command.
+type PlayOptions struct {
+	Media      *reanime.Media
+	Subtitles  []SubtitleFile
+	SkipScript string
+	AutoSkip   bool
+	WatchURL   string
+	Lang       string
+	Server     string
+	Binary     string
+	Socket     string
+	Start      float64
+	Title      string
+	UserAgent  string
+}
+
+// SyncOptions configures the Syncplay wrapper command.
+type SyncOptions struct {
+	Path     string
+	MPVPath  string
+	Host     string
+	Port     string
+	Name     string
+	Password string
+	Room     string
+}
+
+func formatSec(v float64) string {
+	return strconv.FormatFloat(v, 'f', 3, 64)
+}
+
+func scriptOpts(o PlayOptions) string {
+	parts := make([]string, 0, 8)
+	if o.AutoSkip && o.Media != nil {
+		if s := o.Media.Skip.Intro; s != nil && s.End > s.Start {
+			parts = append(parts, "aniyoru_skip-intro="+formatSec(s.Start)+"-"+formatSec(s.End))
+		}
+		if s := o.Media.Skip.Outro; s != nil && s.End > s.Start {
+			parts = append(parts, "aniyoru_skip-outro="+formatSec(s.Start)+"-"+formatSec(s.End))
+		}
+	}
+	if o.Binary != "" && o.WatchURL != "" {
+		parts = append(parts,
+			"aniyoru_skip-bin="+o.Binary,
+			"aniyoru_skip-watch="+o.WatchURL,
+			"aniyoru_skip-lang="+o.Lang,
+			"aniyoru_skip-server="+o.Server,
+		)
+	}
+	return strings.Join(parts, ",")
+}
+
+// commonMPVArgs are mpv flags shared by solo playback and Syncplay.
+func commonMPVArgs(o PlayOptions) []string {
+	args := []string{
+		"--ytdl=no",
+		"--force-window=yes",
+		"--sub-auto=no",
+	}
+	ua := o.UserAgent
+	if ua == "" {
+		ua = reanime.UserAgent
+	}
+	args = append(args, "--user-agent="+ua)
+	if o.Media != nil && o.Media.Referer != "" {
+		args = append(args, "--referrer="+o.Media.Referer)
+	}
+	if o.SkipScript != "" {
+		args = append(args, "--script="+o.SkipScript)
+		if opts := scriptOpts(o); opts != "" {
+			args = append(args, "--script-opts="+opts)
+		}
+	}
+	title := o.Title
+	if title == "" && o.Media != nil {
+		title = o.Media.Server + " - " + o.Media.Lang
+	}
+	if title != "" {
+		args = append(args, "--title="+title)
+	}
+	for _, sub := range o.Subtitles {
+		args = append(args, "--sub-file="+sub.Path)
+	}
+	if len(o.Subtitles) > 0 {
+		args = append(args, "--sid=1")
+	}
+	return args
+}
+
+// BuildMPVArgs builds a standalone mpv command line.
+func BuildMPVArgs(o PlayOptions) []string {
+	args := commonMPVArgs(o)
+	if o.Socket != "" {
+		args = append(args, "--input-ipc-server="+o.Socket)
+	}
+	if o.Start > 1 {
+		args = append(args, "--start="+formatSec(o.Start))
+	}
+	if o.Media != nil {
+		args = append(args, o.Media.URL)
+	}
+	return args
+}
+
+// BuildSyncplayArgs builds a Syncplay command line. Each peer resolves its own
+// signed stream URL and Syncplay synchronises the mpv instances.
+func BuildSyncplayArgs(o PlayOptions, sync SyncOptions) []string {
+	args := []string{"--no-gui"}
+	host := sync.Host
+	if host == "" {
+		host = "syncplay.pl"
+	}
+	if sync.Port != "" && !strings.Contains(host, ":") {
+		host += ":" + sync.Port
+	}
+	args = append(args, "--host", host)
+	if sync.Room != "" {
+		args = append(args, "--room", sync.Room)
+	}
+	if sync.Name != "" {
+		args = append(args, "--name", sync.Name)
+	}
+	if sync.Password != "" {
+		args = append(args, "--password", sync.Password)
+	}
+	mpvPath := sync.MPVPath
+	if mpvPath == "" {
+		mpvPath = "mpv"
+	}
+	args = append(args, "--player-path", mpvPath)
+	args = append(args, "--")
+	if o.Media != nil {
+		args = append(args, o.Media.URL)
+	}
+	args = append(args, commonMPVArgs(o)...)
+	return args
+}
+
+// NewIPCSocketPath returns a unique Unix socket path for mpv's JSON IPC.
+func NewIPCSocketPath() string {
+	return filepath.Join(os.TempDir(), fmt.Sprintf("aniyoru-%d-%d.sock", os.Getpid(), time.Now().UnixNano()))
+}
+
+// TrackIPC polls mpv's JSON IPC socket for time-pos and duration.
+func TrackIPC(ctx context.Context, socket string, interval time.Duration, cb func(pos, dur float64)) {
+	if interval <= 0 {
+		interval = time.Second
+	}
+	var conn net.Conn
+	for {
+		c, err := net.DialTimeout("unix", socket, 300*time.Millisecond)
+		if err == nil {
+			conn = c
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	defer conn.Close()
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-ctx.Done():
+			conn.Close()
+		case <-done:
+		}
+	}()
+
+	scanner := bufio.NewScanner(conn)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		if _, err := fmt.Fprintf(conn, "{\"command\":[\"get_property\",\"time-pos\"],\"request_id\":1}\n{\"command\":[\"get_property\",\"duration\"],\"request_id\":2}\n"); err != nil {
+			return
+		}
+		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		var pos, dur float64
+		got := 0
+		for got < 2 {
+			if !scanner.Scan() {
+				return
+			}
+			var resp struct {
+				RequestID int             `json:"request_id"`
+				Data      json.RawMessage `json:"data"`
+				Error     string          `json:"error"`
+			}
+			if err := json.Unmarshal(scanner.Bytes(), &resp); err != nil {
+				continue
+			}
+			switch resp.RequestID {
+			case 1:
+				var v float64
+				if json.Unmarshal(resp.Data, &v) == nil {
+					pos = v
+				}
+				got++
+			case 2:
+				var v float64
+				if json.Unmarshal(resp.Data, &v) == nil {
+					dur = v
+				}
+				got++
+			}
+		}
+		if pos > 0 {
+			cb(pos, dur)
+		}
+	}
+}
+
+// ErrNoPlayer is returned when the requested player binary is missing.
+var ErrNoPlayer = errors.New("player binary not found")
