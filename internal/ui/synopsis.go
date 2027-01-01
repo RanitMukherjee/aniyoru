@@ -74,12 +74,19 @@ func clipText(s string, width, rows int) string {
 	return normalStyle.Render(strings.Join(lines, "\n"))
 }
 
-// withSynopsis appends the description in whatever height the pane has left.
-func (m *Model) withSynopsis(out, synopsis string, width int) string {
-	out = strings.TrimRight(out, "\n")
-	rows := m.panelRows() - strings.Count(out, "\n") - 2
-	if text := clipText(synopsis, width, rows); text != "" {
-		out += "\n\n" + text
+// withSynopsis appends the description, under an optional heading, in whatever
+// height the pane has left.
+func (m *Model) withSynopsis(out, heading, synopsis string, width int) string {
+	if synopsis == "" {
+		return out
 	}
-	return out
+	head := strings.TrimRight(out, "\n") + "\n\n"
+	if heading != "" {
+		head += sectionStyle.Render(heading) + "\n"
+	}
+	text := clipText(synopsis, width, m.panelRows()-strings.Count(head, "\n"))
+	if text == "" {
+		return out
+	}
+	return head + text
 }

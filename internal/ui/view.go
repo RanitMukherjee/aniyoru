@@ -128,7 +128,7 @@ func (m *Model) viewSearch() string {
 				break
 			}
 		}
-		return m.withSynopsis(out, m.synopses[a.Slug], width)
+		return m.withSynopsis(out, "", m.synopses[a.Slug], width)
 	}
 
 	return m.frame([]string{"browse"}, tabs(false)+"   "+m.search.View(), m.body(body, details), [][2]string{
@@ -208,7 +208,8 @@ func (m *Model) viewAnime() string {
 		if e, ok := progress[ep.Number]; ok && e.Position > 5 {
 			out += "\n" + progressBar(e, width)
 		}
-		return m.withSynopsis(out, m.anime.Synopsis, width)
+		// The site has one description per series, none per episode.
+		return m.withSynopsis(out, "About the series", m.anime.Synopsis, width)
 	}
 
 	sub := dimStyle.Render(truncatePlain(m.anime.Title, max(10, m.widthOrDefault()-50)))
