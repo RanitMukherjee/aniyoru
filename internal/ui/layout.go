@@ -42,7 +42,8 @@ func (m *Model) panes() (main, side int) {
 	if w < twoPaneWidth {
 		return w, 0
 	}
-	side = min(48, w*36/100)
+	// A little over a third for details, up to a comfortable reading width.
+	side = min(100, w*36/100)
 	return w - side, side
 }
 

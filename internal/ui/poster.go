@@ -28,7 +28,8 @@ type posterMsg struct{ key, data string }
 // posterSize is the space reserved for the poster, zero when there is none.
 func (m *Model) posterSize() (cols, rows int) {
 	_, side := m.panes()
-	rows = min(16, m.panelRows()-8)
+	// Just over half the pane, leaving room for the title and description.
+	rows = min(32, m.panelRows()*55/100)
 	if !m.cfg.Graphics.Supported() || side == 0 || rows < 6 {
 		return 0, 0
 	}
