@@ -45,6 +45,8 @@ auto-update.
 
 ## Finding things and settings
 
+- aniyoru opens on **Continue watching**: press `Enter` to go on where you left
+  off, or just start typing to search.
 - Search results update as you type.
 - In terminals with Sixel support, such as foot, the search screen shows posters.
 - Downloaded subtitles are deleted after a week without being watched.
@@ -76,6 +78,7 @@ the next episode together.
   watch-together settings. If they are not available, aniyoru stops on the
   server screen and says why.
 - Quitting mpv mid-episode does not advance.
+- If a server fails, the next one in the same language is tried.
 - Intro and outro times come from the site's player, so some episodes and
   servers have none.
 - If a stream link expires, press `Ctrl+R` inside mpv to refresh it.

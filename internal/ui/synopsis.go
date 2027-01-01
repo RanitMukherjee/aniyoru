@@ -40,7 +40,7 @@ func (m *Model) wantSynopsis() tea.Cmd {
 }
 
 func (m *Model) selectedResult() string {
-	if _, side := m.panes(); side == 0 || m.view != viewSearch || m.showHistory {
+	if _, side := m.panes(); side == 0 || m.view != viewSearch || m.showHistory || m.showResume {
 		return ""
 	}
 	if i := m.results.Index(); i >= 0 && i < len(m.searchResults) {

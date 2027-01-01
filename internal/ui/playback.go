@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
@@ -100,15 +101,16 @@ func (m *Model) nextEpisode() (reanime.Episode, int, bool) {
 }
 
 // playbackCompleted reports whether a player session reached the end of the
-// episode. For solo mpv, the last saved IPC position decides; a clean exit
-// with no duration data is treated as finished. Syncplay has no local IPC
+// episode. For solo mpv, the last saved IPC position decides, and no duration
+// means mpv was closed before the video loaded. On Windows there is no IPC
+// progress, so a clean exit is treated as finished. Syncplay has no local IPC
 // progress, so a clean exit is treated as finished.
 func playbackCompleted(mode string, entry store.Entry, hasEntry bool, autoSkip bool, outro *reanime.Segment) bool {
 	if mode == "syncplay" {
 		return true
 	}
 	if !hasEntry || entry.Duration <= 0 {
-		return true
+		return runtime.GOOS == "windows"
 	}
 	threshold := entry.Duration * 0.9
 	if entry.Duration-20 > threshold {
@@ -170,6 +172,7 @@ func (m *Model) startAutoNextResolve() (tea.Model, tea.Cmd) {
 
 	m.lang = targetLang
 	m.serverCursor = srvIdx
+	m.resetFallback()
 	m.errMsg = ""
 	m.resolving = true
 	m.autoNextResolving = true

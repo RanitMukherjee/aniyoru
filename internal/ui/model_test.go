@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -182,7 +183,7 @@ func TestPlaybackCompleted(t *testing.T) {
 		{"mpv just before cutoff", "mpv", store.Entry{Position: 1399, Duration: 1420}, true, false},
 		{"mpv at cutoff", "mpv", store.Entry{Position: 1400, Duration: 1420}, true, true},
 		{"mpv short episode 90pct", "mpv", store.Entry{Position: 91, Duration: 100}, true, true},
-		{"mpv no progress data", "mpv", store.Entry{}, false, true},
+		{"mpv closed before loading", "mpv", store.Entry{}, true, runtime.GOOS == "windows"},
 		{"syncplay clean exit", "syncplay", store.Entry{}, false, true},
 	}
 	for _, tc := range cases {
@@ -233,8 +234,15 @@ func TestAutoNextKeepsSameConfig(t *testing.T) {
 			m.autoSkip, m.together, m.room, m.autoNextResolving, m.loading)
 	}
 
-	// A resolve failure for auto-next should stop on the next episode's server
-	// screen, not jump back to the old episode.
+	// A resolve failure tries the other servers of the same language. Once all
+	// have failed, auto-next stops on the next episode's server screen.
+	for _, want := range []string{"Vidstream-1", "HD"} {
+		next, cmd = m.Update(resolvedMsg{err: errFakeResolve})
+		m = next.(*Model)
+		if srv, _ := m.selectedServer(); cmd == nil || srv.Name != want || m.lang != "sub" {
+			t.Fatalf("fallback = %s/%s, want sub/%s", m.lang, srv.Name, want)
+		}
+	}
 	next, _ = m.Update(resolvedMsg{err: errFakeResolve})
 	m = next.(*Model)
 	if m.loading || m.resolving || m.autoNextResolving || m.episode.Number != 2 {

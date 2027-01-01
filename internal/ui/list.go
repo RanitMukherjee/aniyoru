@@ -94,7 +94,7 @@ func setRows(l *list.Model, rows []list.Item) tea.Cmd {
 
 func (m *Model) resize() {
 	main, _ := m.panes()
-	for _, l := range []*list.Model{&m.results, &m.recent, &m.episodes} {
+	for _, l := range []*list.Model{&m.results, &m.recent, &m.episodes, &m.resumeList} {
 		l.SetSize(textWidth(main), m.listRows())
 	}
 }
