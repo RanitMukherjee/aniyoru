@@ -78,10 +78,17 @@ type Model struct {
 	searchResults []reanime.Anime
 	history       []store.Entry
 	showHistory   bool
+	showResume    bool
+	resume        []resumeItem
+	resumeList    list.Model
+	historySeen   bool // the first history load picks the start tab
+	continuing    bool // go on to the servers once the series has loaded
 	searching     bool
 	lastQuery     string
 	synopses      map[string]string // by slug
-	synopsisSlug  string            // selection last considered for fetching
+	synopsisKey   string            // selection last considered for fetching
+	images        map[string]string // poster address by slug
+	detailed      map[string]bool   // slugs whose series page has been read
 	posters       map[string]poster // by posterKey
 	posterWanted  string
 
@@ -103,6 +110,11 @@ type Model struct {
 	editingRoom  bool
 	editingName  bool
 	resolving    bool
+
+	// server fallback
+	tried        map[string]bool // server IDs that failed this attempt
+	firstFailed  string
+	fallbackNote string
 
 	// auto-next handoff from the just-finished episode
 	autoNextPending   bool
@@ -195,7 +207,10 @@ func New(cfg Config) *Model {
 		roomInput: room,
 		nameInput: name,
 		synopses:  map[string]string{},
+		tried:     map[string]bool{},
 		posters:   map[string]poster{},
+		images:    map[string]string{},
+		detailed:  map[string]bool{},
 		autoSkip:  cfg.DefaultAutoSkip,
 		autoNext:  cfg.DefaultAutoNext,
 		together:  cfg.DefaultTogether,
@@ -205,6 +220,7 @@ func New(cfg Config) *Model {
 		m.room = newRoomCode()
 	}
 	m.results, m.recent, m.episodes = newList(false), newList(true), newList(true)
+	m.resumeList = newList(false)
 	m.episodes.Filter = episodeFilter
 	m.resize()
 	return m
@@ -259,11 +275,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.liveSearch(msg)
 
 	case synopsisTickMsg:
-		id := m.resultID(msg.slug)
-		if msg.slug != m.selectedResult() || id == "" {
-			return m, nil
-		}
-		return m, loadSynopsisCmd(m.cfg.Client, msg.slug, id)
+		return m, m.fetchSelected(msg.slug)
+
+	case seriesMsg:
+		m.learn(msg.detail)
+		m.posterWanted = "" // the poster's address may be new
+		return m, nil
 
 	case posterTickMsg:
 		return m, m.loadPoster(msg.key)
@@ -288,6 +305,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.errMsg = ""
 			m.searchResults = msg.items
+			for _, a := range msg.items {
+				m.images[a.Slug] = a.Image
+			}
 			m.setResults()
 			m.lastQuery = msg.keyword
 		}
@@ -297,24 +317,35 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		if msg.err == nil {
 			m.history = msg.entries
-			cmd = tea.Batch(m.setHistory(), m.setEpisodes())
+			cmd = tea.Batch(m.setHistory(), m.setResume(), m.setEpisodes())
+			// Start on Continue, unless the user has already begun something.
+			if !m.historySeen && len(m.history) > 0 && m.view == viewSearch && !m.showHistory && m.search.Value() == "" {
+				m.showResume = true
+				m.search.Blur()
+			}
+			m.historySeen = true
 		}
 		return m, cmd
 
 	case animeLoadedMsg:
 		m.loading = false
+		continuing := m.continuing
+		m.continuing = false
 		if msg.err != nil {
 			m.errMsg = "Could not load anime: " + msg.err.Error()
 			return m, nil
 		}
 		m.anime = msg.detail
-		m.synopses[msg.detail.Slug] = msg.detail.Synopsis
+		m.learn(msg.detail)
 		m.view = viewAnime
 		m.errMsg = ""
 		m.episodes.ResetFilter()
 		cmd := m.setEpisodes()
 		m.episodes.Select(max(0, m.episodeIndex(m.prefEpisode)))
 		m.status = ""
+		if continuing {
+			cmd = tea.Batch(cmd, m.continueEpisode())
+		}
 		return m, cmd
 
 	case serversLoadedMsg:
@@ -363,6 +394,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resolving = false
 		m.loading = false
 		if msg.err != nil {
+			if cmd, ok := m.tryNextServer(); ok {
+				return m, cmd
+			}
+			if len(m.tried) > 1 {
+				msg.err = fmt.Errorf("all %d %s servers failed, last: %w", len(m.tried), m.lang, msg.err)
+			}
 			if m.autoNextResolving {
 				m.autoNextResolving = false
 				m.errMsg = "Auto-next failed: " + msg.err.Error() + ". Pick another option or press Enter to retry."
@@ -385,8 +422,14 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.resolving = false
 		m.playMode = ""
+		if msg.mode == "mpv" && unplayable(msg.err) {
+			if cmd, ok := m.tryNextServer(); ok {
+				return m, cmd
+			}
+		}
 		if msg.err != nil {
 			m.status = "Player exited: " + msg.err.Error()
+			m.noteFallback()
 			return m, loadHistoryCmd(m.cfg.Store)
 		}
 
@@ -407,6 +450,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if !playbackCompleted(msg.mode, entry, hasEntry, m.playAutoSkip, outro) {
 			m.status = "Playback stopped"
+			m.noteFallback()
 			m.playAutoSkip = false
 			m.playOutroSet = false
 			return m, loadHistoryCmd(m.cfg.Store)
@@ -421,6 +465,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				m.status = "Playback finished — no next episode"
 			}
+			m.noteFallback()
 			return m, loadHistoryCmd(m.cfg.Store)
 		}
 		srv, ok := m.selectedServer()

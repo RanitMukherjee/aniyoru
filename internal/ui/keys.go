@@ -9,6 +9,9 @@ import (
 )
 
 func (m *Model) updateSearch(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd) {
+	if m.showResume {
+		return m.updateResume(key, keyStr)
+	}
 	if m.showHistory {
 		return m.updateHistory(key, keyStr)
 	}
@@ -87,11 +90,10 @@ func (m *Model) updateHistory(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd
 		var cmd tea.Cmd
 		m.recent, cmd = m.recent.Update(key)
 		return m, cmd
-	case "tab", "esc", "shift+tab":
-		m.showHistory = false
-		m.errMsg = ""
-		m.status = ""
-		return m, m.search.Focus()
+	case "tab":
+		return m, m.showTab(len(m.resume) > 0, false)
+	case "esc", "shift+tab":
+		return m, m.showTab(false, false)
 	case "up", "k", "down", "j", "left", "right", "pgup", "pgdown", "home", "end":
 		navigate(&m.recent, key)
 		return m, nil
@@ -240,6 +242,7 @@ func (m *Model) updateServers(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd
 		if !ok {
 			return m, nil
 		}
+		m.resetFallback()
 		m.resolving = true
 		m.errMsg = ""
 		m.status = ""

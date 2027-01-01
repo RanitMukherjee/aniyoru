@@ -37,7 +37,7 @@ func TestSearchPaneShowsFetchedSynopsis(t *testing.T) {
 	m := New(Config{})
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	_, cmd := m.Update(browseMsg{items: []reanime.Anime{{Slug: "a", Title: "A"}}})
-	if cmd == nil || m.synopsisSlug != "a" {
+	if cmd == nil || m.synopsisKey != "a" {
 		t.Fatal("no fetch scheduled for the selected result")
 	}
 	m.Update(synopsisMsg{slug: "a", text: "A pirate sets sail. " + strings.Repeat("More. ", 500)})

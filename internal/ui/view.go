@@ -34,6 +34,9 @@ func (m *Model) screen() string {
 	case viewServers:
 		return m.viewServers()
 	default:
+		if m.showResume {
+			return m.viewResume()
+		}
 		if m.showHistory {
 			return m.viewHistory()
 		}
@@ -41,17 +44,31 @@ func (m *Model) screen() string {
 	}
 }
 
-func tabs(history bool) string {
-	on, off := selectedStyle, dimStyle
-	if history {
-		return off.Render(" Search ") + " " + on.Render(" History ")
+func (m *Model) tabs() string {
+	tab := func(label string, on bool) string {
+		if on {
+			return selectedStyle.Render(" " + label + " ")
+		}
+		return dimStyle.Render(" " + label + " ")
 	}
-	return on.Render(" Search ") + " " + off.Render(" History ")
+	out := tab("Search", !m.showHistory && !m.showResume) + " " + tab("History", m.showHistory)
+	if len(m.resume) > 0 {
+		out = tab("Continue", m.showResume) + " " + out
+	}
+	return out
 }
 
 // wrap folds text to width, for the details pane.
 func wrap(s string, width int) string {
 	return lipgloss.NewStyle().Width(width).Render(s)
+}
+
+// episodeTitle is empty when the site's title only repeats the number.
+func episodeTitle(title string, number int) string {
+	if strings.EqualFold(strings.TrimSpace(title), "Episode "+strconv.Itoa(number)) {
+		return ""
+	}
+	return title
 }
 
 func watched(e store.Entry) bool {
@@ -136,7 +153,7 @@ func (m *Model) viewSearch() string {
 		return m.withSynopsis(strings.Repeat("\n", rows)+out, "", m.synopses[a.Slug], width)
 	}
 
-	return m.frame([]string{"browse"}, tabs(false)+"   "+m.search.View(), m.body(body, details), [][2]string{
+	return m.frame([]string{"browse"}, m.tabs()+"   "+m.search.View(), m.body(body, details), [][2]string{
 		{"enter", "open"}, {"↑/↓", "select"}, {"tab", "history"}, {"esc", "clear"}, {"ctrl+c", "quit"},
 	})
 }
@@ -164,14 +181,14 @@ func (m *Model) viewHistory() string {
 		e := m.history[index]
 		out := titleStyle.Render(wrap(e.AnimeTitle, width)) + "\n\n" +
 			sectionStyle.Render("Episode "+strconv.Itoa(e.Episode)) + "\n"
-		if e.EpisodeTitle != "" {
-			out += normalStyle.Render(wrap(e.EpisodeTitle, width)) + "\n"
+		if title := episodeTitle(e.EpisodeTitle, e.Episode); title != "" {
+			out += normalStyle.Render(wrap(title, width)) + "\n"
 		}
 		return out + "\n" + progressBar(e, width) + "\n\n" +
 			dimStyle.Render(strings.Trim(e.Lang+" / "+e.Server, " /"))
 	}
 
-	sub := tabs(true)
+	sub := m.tabs()
 	if m.filtering() {
 		sub += "   " + m.recent.FilterInput.View()
 	}
@@ -199,8 +216,8 @@ func (m *Model) viewAnime() string {
 		}
 		ep := m.anime.Episodes[index]
 		out += sectionStyle.Render("Episode "+strconv.Itoa(ep.Number)) + "\n"
-		if ep.Title != "" {
-			out += normalStyle.Render(wrap(ep.Title, width)) + "\n"
+		if title := episodeTitle(ep.Title, ep.Number); title != "" {
+			out += normalStyle.Render(wrap(title, width)) + "\n"
 		}
 		langs := []string{}
 		if ep.HasSub {
