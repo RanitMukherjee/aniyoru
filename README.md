@@ -48,7 +48,8 @@ auto-update.
 - aniyoru opens on **Continue watching**: press `Enter` to go on where you left
   off, or just start typing to search.
 - Search results update as you type.
-- In terminals with Sixel support, such as foot, the search screen shows posters.
+- In terminals with Sixel support, such as foot, the Continue and search screens
+  show posters.
 - Downloaded subtitles are deleted after a week without being watched.
 - Press `/` to filter the episode or history list. A number jumps to that
   episode.
