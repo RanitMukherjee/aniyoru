@@ -123,6 +123,9 @@ func (m *Model) viewSearch() string {
 	if m.searching {
 		empty = "Searching..."
 	}
+	if m.nextPage > 0 {
+		title += " (scroll for more)"
+	}
 	body := section(title, empty, m.results)
 
 	details := func(width int) string {
