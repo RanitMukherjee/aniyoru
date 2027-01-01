@@ -254,10 +254,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.liveSearch(msg)
 
 	case synopsisTickMsg:
-		if msg.slug != m.selectedResult() {
+		id := m.resultID(msg.slug)
+		if msg.slug != m.selectedResult() || id == "" {
 			return m, nil
 		}
-		return m, loadSynopsisCmd(m.cfg.Client, msg.slug)
+		return m, loadSynopsisCmd(m.cfg.Client, msg.slug, id)
 
 	case synopsisMsg:
 		m.synopses[msg.slug] = msg.text

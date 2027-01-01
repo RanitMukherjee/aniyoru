@@ -15,6 +15,16 @@ type synopsisTickMsg struct{ slug string }
 
 type synopsisMsg struct{ slug, text string }
 
+// resultID is the site ID of the listed anime with this slug.
+func (m *Model) resultID(slug string) string {
+	for _, a := range m.searchResults {
+		if a.Slug == slug {
+			return a.ID
+		}
+	}
+	return ""
+}
+
 // wantSynopsis schedules a description fetch when the search selection moves to
 // an anime whose description is not known yet and there is a pane to show it.
 func (m *Model) wantSynopsis() tea.Cmd {
@@ -39,15 +49,15 @@ func (m *Model) selectedResult() string {
 	return ""
 }
 
-func loadSynopsisCmd(client *reanime.Client, slug string) tea.Cmd {
+func loadSynopsisCmd(client *reanime.Client, slug, id string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		detail, err := client.AnimeDetails(ctx, slug)
+		text, err := client.Preview(ctx, id)
 		if err != nil {
 			return nil // the description is optional; moving back retries
 		}
-		return synopsisMsg{slug: slug, text: detail.Synopsis}
+		return synopsisMsg{slug: slug, text: text}
 	}
 }
 

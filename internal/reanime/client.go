@@ -129,6 +129,26 @@ func parseSynopsis(page string) string {
 	return ""
 }
 
+var previewRE = regexp.MustCompile(`(?is)<div\b[^>]*\bclass="desc\b[^"]*"[^>]*>(.*?)</div>`)
+
+func parsePreview(fragment string) string {
+	if m := previewRE.FindStringSubmatch(fragment); m != nil {
+		return cleanText(m[1])
+	}
+	return ""
+}
+
+// Preview returns the short description from the site's hover popup. It is cut
+// off by the site but is far smaller to fetch than the series page.
+func (c *Client) Preview(ctx context.Context, id string) (string, error) {
+	u := c.base() + "/ajax/anime/tooltip/" + url.PathEscape(id)
+	body, err := c.do(ctx, u, ajaxHeaders(c.base()+"/filter"))
+	if err != nil {
+		return "", err
+	}
+	return parsePreview(string(body)), nil
+}
+
 func parseAnimeCards(page string) []Anime {
 	reStart := regexp.MustCompile(`<div class="aitem\b`)
 	locs := reStart.FindAllStringIndex(page, -1)
@@ -138,6 +158,8 @@ func parseAnimeCards(page string) []Anime {
 	ratingRE := regexp.MustCompile(`(?s)leading-none tabular-nums">\s*([^<]+?)\s*</span>`)
 	subRE := regexp.MustCompile(`(?s)<span class="sub\b[^>]*>.*?(\d+)\s*</span>`)
 	dubRE := regexp.MustCompile(`(?s)<span class="dub\b[^>]*>.*?(\d+)\s*</span>`)
+
+	idRE := regexp.MustCompile(`class="favourite\b[^"]*"[^>]*\bdata-id="(\d+)"`)
 
 	seen := make(map[string]bool)
 	out := make([]Anime, 0)
@@ -157,6 +179,9 @@ func parseAnimeCards(page string) []Anime {
 		}
 		seen[slug] = true
 		a := Anime{Slug: slug, Title: slug}
+		if im := idRE.FindStringSubmatch(block); im != nil {
+			a.ID = im[1]
+		}
 		if tm := titleRE.FindStringSubmatch(block); tm != nil {
 			a.Title = cleanText(tm[1])
 		}

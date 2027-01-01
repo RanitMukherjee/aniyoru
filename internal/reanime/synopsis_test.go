@@ -12,3 +12,14 @@ func TestParseSynopsis(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestParsePreviewAndCardID(t *testing.T) {
+	if got, want := parsePreview(`<div class="desc mt-3 x">A &quot;pirate&quot;...</div>`), `A "pirate"...`; got != want {
+		t.Fatalf("preview = %q, want %q", got, want)
+	}
+	cards := parseAnimeCards(`<div class="aitem x"><a href="https://h/anime/one"></a>
+	<div class="favourite user-bookmark dropdown" data-id="90"></div></div>`)
+	if len(cards) != 1 || cards[0].ID != "90" {
+		t.Fatalf("cards = %+v", cards)
+	}
+}
