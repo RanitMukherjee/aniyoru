@@ -13,7 +13,7 @@ import (
 	"aniyoru/internal/reanime"
 )
 
-// The poster sits at the top of the search details pane. Bubble Tea only knows
+// The poster sits at the top of the Search and Continue details panes. Bubble Tea only knows
 // about text, so blank rows are left for it and the image is sent at the end of
 // the last line, after those rows have been drawn.
 
@@ -48,7 +48,7 @@ func (m *Model) posterSize() (cols, rows int) {
 // posterKey identifies the poster wanted now, empty when none is.
 func (m *Model) posterKey() string {
 	cols, rows := m.posterSize()
-	slug := m.selectedResult()
+	slug := m.selectedSlug()
 	if rows == 0 || slug == "" {
 		return ""
 	}
@@ -69,12 +69,12 @@ func (m *Model) wantPoster() tea.Cmd {
 }
 
 func (m *Model) loadPoster(key string) tea.Cmd {
-	i := m.results.Index()
-	if key != m.posterKey() || m.searchResults[i].Image == "" {
+	url := m.images[m.selectedSlug()]
+	if key != m.posterKey() || url == "" {
 		return nil
 	}
 	cols, rows := m.posterSize()
-	return loadPosterCmd(m.cfg.Client, m.cfg.Graphics, key, m.searchResults[i].Image, cols, rows)
+	return loadPosterCmd(m.cfg.Client, m.cfg.Graphics, key, url, cols, rows)
 }
 
 func loadPosterCmd(client *reanime.Client, term graphics.Terminal, key, url string, cols, rows int) tea.Cmd {

@@ -63,6 +63,14 @@ func wrap(s string, width int) string {
 	return lipgloss.NewStyle().Width(width).Render(s)
 }
 
+// episodeTitle is empty when the site's title only repeats the number.
+func episodeTitle(title string, number int) string {
+	if strings.EqualFold(strings.TrimSpace(title), "Episode "+strconv.Itoa(number)) {
+		return ""
+	}
+	return title
+}
+
 func watched(e store.Entry) bool {
 	return e.Duration > 0 && e.Position >= e.Duration-15
 }
@@ -173,8 +181,8 @@ func (m *Model) viewHistory() string {
 		e := m.history[index]
 		out := titleStyle.Render(wrap(e.AnimeTitle, width)) + "\n\n" +
 			sectionStyle.Render("Episode "+strconv.Itoa(e.Episode)) + "\n"
-		if e.EpisodeTitle != "" {
-			out += normalStyle.Render(wrap(e.EpisodeTitle, width)) + "\n"
+		if title := episodeTitle(e.EpisodeTitle, e.Episode); title != "" {
+			out += normalStyle.Render(wrap(title, width)) + "\n"
 		}
 		return out + "\n" + progressBar(e, width) + "\n\n" +
 			dimStyle.Render(strings.Trim(e.Lang+" / "+e.Server, " /"))
@@ -208,8 +216,8 @@ func (m *Model) viewAnime() string {
 		}
 		ep := m.anime.Episodes[index]
 		out += sectionStyle.Render("Episode "+strconv.Itoa(ep.Number)) + "\n"
-		if ep.Title != "" {
-			out += normalStyle.Render(wrap(ep.Title, width)) + "\n"
+		if title := episodeTitle(ep.Title, ep.Number); title != "" {
+			out += normalStyle.Render(wrap(title, width)) + "\n"
 		}
 		langs := []string{}
 		if ep.HasSub {

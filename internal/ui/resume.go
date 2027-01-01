@@ -122,16 +122,18 @@ func (m *Model) viewResume() string {
 		out := titleStyle.Render(wrap(r.entry.AnimeTitle, width)) + "\n\n" +
 			sectionStyle.Render("Episode "+strconv.Itoa(r.episode)) + "\n"
 		if r.finished() {
-			return out + dimStyle.Render(fmt.Sprintf("Episode %d watched", r.entry.Episode))
+			out += dimStyle.Render(fmt.Sprintf("Episode %d watched", r.entry.Episode)) + "\n"
+		} else {
+			if title := episodeTitle(r.entry.EpisodeTitle, r.episode); title != "" {
+				out += normalStyle.Render(wrap(title, width)) + "\n"
+			}
+			if r.entry.Position > 5 {
+				out += "\n" + progressBar(r.entry, width) + "\n"
+			}
+			out += "\n" + dimStyle.Render(strings.Trim(r.entry.Lang+" / "+r.entry.Server, " /"))
 		}
-		if r.entry.EpisodeTitle != "" {
-			out += normalStyle.Render(wrap(r.entry.EpisodeTitle, width)) + "\n"
-		}
-		if r.entry.Position > 5 {
-			out += "\n" + progressBar(r.entry, width) + "\n"
-		}
-		return out + "\n" +
-			dimStyle.Render(strings.Trim(r.entry.Lang+" / "+r.entry.Server, " /"))
+		_, rows := m.posterSize()
+		return m.withSynopsis(strings.Repeat("\n", rows)+out, "About the series", m.synopses[r.entry.Slug], width)
 	}
 	return m.frame([]string{"continue"}, m.tabs(), m.body(body, details), [][2]string{
 		{"enter", "resume"}, {"↑/↓", "move"}, {"type", "search"}, {"tab", "next tab"}, {"ctrl+c", "quit"},

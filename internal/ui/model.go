@@ -86,7 +86,9 @@ type Model struct {
 	searching     bool
 	lastQuery     string
 	synopses      map[string]string // by slug
-	synopsisSlug  string            // selection last considered for fetching
+	synopsisKey   string            // selection last considered for fetching
+	images        map[string]string // poster address by slug
+	detailed      map[string]bool   // slugs whose series page has been read
 	posters       map[string]poster // by posterKey
 	posterWanted  string
 
@@ -207,6 +209,8 @@ func New(cfg Config) *Model {
 		synopses:  map[string]string{},
 		tried:     map[string]bool{},
 		posters:   map[string]poster{},
+		images:    map[string]string{},
+		detailed:  map[string]bool{},
 		autoSkip:  cfg.DefaultAutoSkip,
 		autoNext:  cfg.DefaultAutoNext,
 		together:  cfg.DefaultTogether,
@@ -271,11 +275,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.liveSearch(msg)
 
 	case synopsisTickMsg:
-		id := m.resultID(msg.slug)
-		if msg.slug != m.selectedResult() || id == "" {
-			return m, nil
-		}
-		return m, loadSynopsisCmd(m.cfg.Client, msg.slug, id)
+		return m, m.fetchSelected(msg.slug)
+
+	case seriesMsg:
+		m.learn(msg.detail)
+		m.posterWanted = "" // the poster's address may be new
+		return m, nil
 
 	case posterTickMsg:
 		return m, m.loadPoster(msg.key)
@@ -300,6 +305,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.errMsg = ""
 			m.searchResults = msg.items
+			for _, a := range msg.items {
+				m.images[a.Slug] = a.Image
+			}
 			m.setResults()
 			m.lastQuery = msg.keyword
 		}
@@ -328,7 +336,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.anime = msg.detail
-		m.synopses[msg.detail.Slug] = msg.detail.Synopsis
+		m.learn(msg.detail)
 		m.view = viewAnime
 		m.errMsg = ""
 		m.episodes.ResetFilter()

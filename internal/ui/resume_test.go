@@ -2,10 +2,12 @@ package ui
 
 import (
 	"os/exec"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"aniyoru/internal/graphics"
 	"aniyoru/internal/reanime"
 	"aniyoru/internal/store"
 )
@@ -70,5 +72,31 @@ func TestUnplayableStreamTriesNextServer(t *testing.T) {
 	m.Update(playbackDoneMsg{mode: "mpv", err: exec.Command("sh", "-c", "exit 4").Run()})
 	if srv, _ := m.selectedServer(); srv.Name != "Vidstream-2" || m.loading {
 		t.Fatalf("server = %s, loading = %v", srv.Name, m.loading)
+	}
+}
+
+func TestContinuePaneShowsPosterAndDescription(t *testing.T) {
+	m := New(Config{Graphics: graphics.Terminal{CellW: 9, CellH: 20}})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	_, cmd := m.Update(historyMsg{entries: []store.Entry{{Slug: "a", AnimeTitle: "A", Episode: 1, EpisodeTitle: "Episode 1"}}})
+	if cmd == nil || m.synopsisKey != "resume a" {
+		t.Fatalf("no fetch scheduled: %q", m.synopsisKey)
+	}
+	// A short preview from Search is not enough here.
+	m.synopses["a"] = "short..."
+	if m.fetchSelected("a") == nil {
+		t.Fatal("series page not fetched")
+	}
+	_, cmd = m.Update(seriesMsg{detail: &reanime.AnimeDetail{Slug: "a", Synopsis: "A full description.", Image: "x"}})
+	if cmd == nil || m.loadPoster(m.posterKey()) == nil {
+		t.Fatal("poster not requested once its address is known")
+	}
+	m.Update(posterMsg{key: m.posterKey(), poster: poster{data: "\x1bPq~\x1b\\", width: 90}})
+	view := stripANSI(m.View())
+	if !strings.Contains(view, "A full description.") || !strings.Contains(m.View(), "\x1bPq~") {
+		t.Fatalf("description or poster missing:\n%s", view)
+	}
+	if strings.Count(view, "Episode 1") != 1 {
+		t.Fatalf("episode title repeated:\n%s", view)
 	}
 }
