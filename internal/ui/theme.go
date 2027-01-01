@@ -8,6 +8,7 @@ var (
 	second = lipgloss.AdaptiveColor{Light: "25", Dark: "111"}
 	text   = lipgloss.AdaptiveColor{Light: "235", Dark: "252"}
 	muted  = lipgloss.AdaptiveColor{Light: "244", Dark: "243"}
+	gold   = lipgloss.AdaptiveColor{Light: "130", Dark: "220"}
 	good   = lipgloss.AdaptiveColor{Light: "28", Dark: "114"}
 	bad    = lipgloss.AdaptiveColor{Light: "160", Dark: "203"}
 	border = lipgloss.AdaptiveColor{Light: "250", Dark: "238"}
@@ -20,6 +21,7 @@ var (
 	normalStyle   = lipgloss.NewStyle().Foreground(text)
 	dimStyle      = lipgloss.NewStyle().Foreground(muted)
 	okStyle       = lipgloss.NewStyle().Foreground(good)
+	ratingStyle   = lipgloss.NewStyle().Bold(true).Foreground(gold)
 	keyStyle      = lipgloss.NewStyle().Foreground(accent)
 	errStyle      = lipgloss.NewStyle().Foreground(bad)
 	badgeStyle    = lipgloss.NewStyle().Foreground(second)

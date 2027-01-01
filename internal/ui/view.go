@@ -115,21 +115,16 @@ func (m *Model) viewSearch() string {
 		a := m.searchResults[m.results.Index()]
 		out := titleStyle.Render(wrap(a.Title, width)) + "\n\n"
 		if a.Rating != "" {
-			out += normalStyle.Render("★ "+a.Rating) + "\n"
+			out += ratingStyle.Render("★ "+a.Rating) + "\n"
 		}
 		counts := []string{}
 		if a.SubCount != "" {
-			counts = append(counts, a.SubCount+" sub")
+			counts = append(counts, sectionStyle.Render(a.SubCount+" sub"))
 		}
 		if a.DubCount != "" {
-			counts = append(counts, a.DubCount+" dub")
+			counts = append(counts, okStyle.Bold(true).Render(a.DubCount+" dub"))
 		}
-		out += normalStyle.Render(strings.Join(counts, "  ·  ")) + "\n"
-		// Under a poster, which is centred, the heading is centred too.
-		_, rows := m.posterSize()
-		if rows > 0 {
-			out = lipgloss.NewStyle().Width(width).Align(lipgloss.Center).Render(strings.TrimRight(out, "\n")) + "\n"
-		}
+		out += strings.Join(counts, dimStyle.Render("  ·  ")) + "\n"
 		for _, e := range m.history { // newest first
 			if e.Slug == a.Slug {
 				out += "\n" + sectionStyle.Render("Last watched") + "\n" +
@@ -137,6 +132,7 @@ func (m *Model) viewSearch() string {
 				break
 			}
 		}
+		_, rows := m.posterSize()
 		return m.withSynopsis(strings.Repeat("\n", rows)+out, "", m.synopses[a.Slug], width)
 	}
 
