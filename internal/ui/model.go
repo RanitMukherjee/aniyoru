@@ -85,6 +85,8 @@ type Model struct {
 	continuing    bool // go on to the servers once the series has loaded
 	searching     bool
 	lastQuery     string
+	nextPage      int // of the results, 0 when there are no more
+	loadingMore   bool
 	synopses      map[string]string // by slug
 	synopsisKey   string            // selection last considered for fetching
 	images        map[string]string // poster address by slug
@@ -126,6 +128,8 @@ type Model struct {
 	ipcCancel    context.CancelFunc
 	ipcSocket    string
 	playMode     string
+	progressFile string      // Syncplay progress, written by the mpv script
+	playEntry    store.Entry // the episode playing under Syncplay
 	playAutoSkip bool
 	playOutro    reanime.Segment
 	playOutroSet bool
@@ -135,6 +139,7 @@ type browseMsg struct {
 	items   []reanime.Anime
 	keyword string
 	err     error
+	more    bool
 }
 
 type historyMsg struct {
@@ -274,6 +279,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case searchTickMsg:
 		return m, m.liveSearch(msg)
 
+	case moreMsg:
+		m.addResults(msg)
+		return m, nil
+
 	case synopsisTickMsg:
 		return m, m.fetchSelected(msg.slug)
 
@@ -310,6 +319,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.setResults()
 			m.lastQuery = msg.keyword
+			m.nextPage, m.loadingMore = 0, false
+			if msg.more {
+				m.nextPage = 2
+			}
 		}
 		return m, nil
 
@@ -422,6 +435,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.resolving = false
 		m.playMode = ""
+		m.takeProgress()
 		if msg.mode == "mpv" && unplayable(msg.err) {
 			if cmd, ok := m.tryNextServer(); ok {
 				return m, cmd

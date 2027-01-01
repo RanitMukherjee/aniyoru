@@ -184,7 +184,8 @@ func TestPlaybackCompleted(t *testing.T) {
 		{"mpv at cutoff", "mpv", store.Entry{Position: 1400, Duration: 1420}, true, true},
 		{"mpv short episode 90pct", "mpv", store.Entry{Position: 91, Duration: 100}, true, true},
 		{"mpv closed before loading", "mpv", store.Entry{}, true, runtime.GOOS == "windows"},
-		{"syncplay clean exit", "syncplay", store.Entry{}, false, true},
+		{"syncplay quit halfway", "syncplay", store.Entry{Position: 300, Duration: 1420}, true, false},
+		{"syncplay quit at end", "syncplay", store.Entry{Position: 1420, Duration: 1420}, true, true},
 	}
 	for _, tc := range cases {
 		if got := playbackCompleted(tc.mode, tc.entry, tc.hasEntry, false, nil); got != tc.want {

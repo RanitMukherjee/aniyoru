@@ -50,6 +50,21 @@ mp.register_event('start-file', function()
     skipped_outro = false
 end)
 
+-- Report the position to a file when the TUI cannot ask mpv directly.
+local progress = opt('progress')
+if progress and progress ~= '' then
+    mp.add_periodic_timer(1, function()
+        local pos = mp.get_property_number('time-pos')
+        local dur = mp.get_property_number('duration')
+        if not pos or not dur then return end
+        local f = io.open(progress, 'w')
+        if f then
+            f:write(string.format('%.3f %.3f\n', pos, dur))
+            f:close()
+        end
+    end)
+end
+
 -- Signed URL refresh (Ctrl+R). Needs watch URL, language, server and binary path.
 local function sh_quote(s)
     return "'" .. tostring(s):gsub("'", "'\\''") .. "'"

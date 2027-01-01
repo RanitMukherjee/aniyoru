@@ -175,6 +175,9 @@ type PlayOptions struct {
 	Start      float64
 	Title      string
 	UserAgent  string
+	// ProgressFile, if set, is where the mpv script reports the position, for
+	// players such as Syncplay that keep mpv's IPC socket to themselves.
+	ProgressFile string
 }
 
 // SyncOptions configures the Syncplay wrapper command.
@@ -210,7 +213,37 @@ func scriptOpts(o PlayOptions) string {
 			"aniyoru_skip-server="+o.Server,
 		)
 	}
+	if o.ProgressFile != "" {
+		parts = append(parts, "aniyoru_skip-progress="+o.ProgressFile)
+	}
 	return strings.Join(parts, ",")
+}
+
+// syncplayConfig turns off the shared playlist. With it on, whoever joins a room
+// second is switched to the first person's stream link, which Syncplay refuses
+// to open, and so gets no video.
+const syncplayConfig = "[client_settings]\nsharedPlaylistEnabled = False\n"
+
+// SyncplayDir prepares the folder to start Syncplay in. Syncplay reads the
+// syncplay.ini there on top of the user's own settings, which stay untouched.
+func SyncplayDir(configDir string) (string, error) {
+	dir := filepath.Join(configDir, "syncplay")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return dir, os.WriteFile(filepath.Join(dir, "syncplay.ini"), []byte(syncplayConfig), 0o644)
+}
+
+// ReadProgress reads the position and duration the mpv script last reported.
+func ReadProgress(path string) (pos, dur float64, ok bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, 0, false
+	}
+	if _, err := fmt.Sscanf(string(data), "%f %f", &pos, &dur); err != nil {
+		return 0, 0, false
+	}
+	return pos, dur, pos > 0 && dur > 0
 }
 
 // commonMPVArgs are mpv flags shared by solo playback and Syncplay.
@@ -295,7 +328,14 @@ func BuildSyncplayArgs(o PlayOptions, sync SyncOptions) []string {
 	if o.Media != nil {
 		args = append(args, o.Media.URL)
 	}
-	args = append(args, commonMPVArgs(o)...)
+	// Syncplay loads its own mpv script with --script and lets ours replace it,
+	// which breaks its control of the player. Appending keeps both.
+	for _, arg := range commonMPVArgs(o) {
+		if path, ok := strings.CutPrefix(arg, "--script="); ok {
+			arg = "--scripts-append=" + path
+		}
+		args = append(args, arg)
+	}
 	return args
 }
 

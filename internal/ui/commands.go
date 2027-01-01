@@ -16,8 +16,8 @@ func loadBrowseCmd(c *reanime.Client, keyword string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		items, err := c.Search(ctx, keyword)
-		return browseMsg{items: items, keyword: keyword, err: err}
+		items, more, err := c.Search(ctx, keyword, 1)
+		return browseMsg{items: items, keyword: keyword, err: err, more: more}
 	}
 }
 

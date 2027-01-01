@@ -24,7 +24,7 @@ func (m *Model) updateSearch(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd)
 		return m, loadHistoryCmd(m.cfg.Store)
 	case "up", "down", "pgup", "pgdown":
 		navigate(&m.results, key)
-		return m, nil
+		return m, m.wantMore()
 	case "enter":
 		query := strings.TrimSpace(m.search.Value())
 		if query != m.lastQuery {

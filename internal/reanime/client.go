@@ -209,17 +209,27 @@ func parseAnimeCards(page string) []Anime {
 	return out
 }
 
-// Search returns browse results when keyword is empty, otherwise search results.
-func (c *Client) Search(ctx context.Context, keyword string) ([]Anime, error) {
-	u := c.base() + "/filter"
+var nextPageRE = regexp.MustCompile(`(?i)<a\b[^>]*\brel="next"`)
+
+// Search returns one page (from 1) of browse results when keyword is empty,
+// otherwise of search results, and reports whether another page follows.
+func (c *Client) Search(ctx context.Context, keyword string, page int) ([]Anime, bool, error) {
+	q := url.Values{}
 	if strings.TrimSpace(keyword) != "" {
-		u += "?keyword=" + url.QueryEscape(keyword)
+		q.Set("keyword", keyword)
+	}
+	if page > 1 {
+		q.Set("page", strconv.Itoa(page))
+	}
+	u := c.base() + "/filter"
+	if len(q) > 0 {
+		u += "?" + q.Encode()
 	}
 	body, err := c.do(ctx, u, nil)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return parseAnimeCards(string(body)), nil
+	return parseAnimeCards(string(body)), nextPageRE.Match(body), nil
 }
 
 // Image downloads a poster.

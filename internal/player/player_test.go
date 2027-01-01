@@ -219,3 +219,11 @@ func TestPruneSubtitlesRemovesOnlyOldVTT(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncplayKeepsItsOwnScript(t *testing.T) {
+	args := BuildSyncplayArgs(PlayOptions{Media: &reanime.Media{URL: "u"}, SkipScript: "/s.lua", AutoSkip: true}, SyncOptions{})
+	joined := strings.Join(args, " ")
+	if strings.Contains(joined, "--script=") || !strings.Contains(joined, "--scripts-append=/s.lua") {
+		t.Fatalf("args = %q", joined)
+	}
+}
