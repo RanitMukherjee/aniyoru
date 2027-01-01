@@ -68,6 +68,8 @@ auto-update.
 The code is new each time aniyoru starts and stays the same across episodes
 until you quit.
 
+Syncplay's typed terminal commands are not available; chat from inside mpv.
+
 Each person resolves their own stream and subtitles. The default Syncplay server
 is the public `syncplay.pl:8999`; use `--syncplay-host`, `--syncplay-port` and
 `--password` for a private one. Keep auto-next on for both, so that you move to

@@ -126,6 +126,8 @@ type Model struct {
 	ipcCancel    context.CancelFunc
 	ipcSocket    string
 	playMode     string
+	progressFile string      // Syncplay progress, written by the mpv script
+	playEntry    store.Entry // the episode playing under Syncplay
 	playAutoSkip bool
 	playOutro    reanime.Segment
 	playOutroSet bool
@@ -422,6 +424,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.resolving = false
 		m.playMode = ""
+		m.takeProgress()
 		if msg.mode == "mpv" && unplayable(msg.err) {
 			if cmd, ok := m.tryNextServer(); ok {
 				return m, cmd

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -101,14 +102,10 @@ func (m *Model) nextEpisode() (reanime.Episode, int, bool) {
 }
 
 // playbackCompleted reports whether a player session reached the end of the
-// episode. For solo mpv, the last saved IPC position decides, and no duration
-// means mpv was closed before the video loaded. On Windows there is no IPC
-// progress, so a clean exit is treated as finished. Syncplay has no local IPC
-// progress, so a clean exit is treated as finished.
+// episode. The last saved position decides, and no duration means mpv was closed
+// before the video loaded. On Windows solo mpv reports no progress, so a clean
+// exit is treated as finished.
 func playbackCompleted(mode string, entry store.Entry, hasEntry bool, autoSkip bool, outro *reanime.Segment) bool {
-	if mode == "syncplay" {
-		return true
-	}
 	if !hasEntry || entry.Duration <= 0 {
 		return runtime.GOOS == "windows"
 	}
@@ -260,6 +257,9 @@ func (m *Model) launchPlayback(msg resolvedMsg) tea.Cmd {
 		}
 		opts.Socket = ""
 		opts.Start = 0
+		// Syncplay keeps mpv's IPC socket, so the mpv script reports progress.
+		opts.ProgressFile = player.NewIPCSocketPath() + ".progress"
+		m.progressFile, m.playEntry = opts.ProgressFile, entry
 		syncOpts := player.SyncOptions{
 			Path:     syncPath,
 			MPVPath:  mpvAbs,
@@ -271,6 +271,13 @@ func (m *Model) launchPlayback(msg resolvedMsg) tea.Cmd {
 		}
 		args := player.BuildSyncplayArgs(opts, syncOpts)
 		cmd := exec.Command(syncPath, args...)
+		if cmd.Dir, err = player.SyncplayDir(m.cfg.ConfigDir); err != nil {
+			m.errMsg = "syncplay settings: " + err.Error()
+			return nil
+		}
+		// With an open terminal Syncplay waits for typed commands and stays
+		// running after mpv has quit. Empty input lets it exit.
+		cmd.Stdin = strings.NewReader("")
 		m.playMode = "syncplay"
 		return tea.ExecProcess(cmd, func(err error) tea.Msg {
 			return playbackDoneMsg{err: err, mode: "syncplay"}
@@ -306,4 +313,20 @@ func (m *Model) launchPlayback(msg resolvedMsg) tea.Cmd {
 	return tea.ExecProcess(cmd, func(err error) tea.Msg {
 		return playbackDoneMsg{err: err, mode: "mpv"}
 	})
+}
+
+// takeProgress saves what the mpv script reported during a Syncplay session.
+func (m *Model) takeProgress() {
+	if m.progressFile == "" {
+		return
+	}
+	pos, dur, ok := player.ReadProgress(m.progressFile)
+	_ = os.Remove(m.progressFile)
+	m.progressFile = ""
+	if !ok || m.cfg.Store == nil {
+		return
+	}
+	e := m.playEntry
+	e.Position, e.Duration, e.UpdatedAt = pos, dur, time.Now().Unix()
+	_ = m.cfg.Store.SaveProgress(e)
 }
