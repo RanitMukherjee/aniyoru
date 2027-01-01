@@ -46,6 +46,7 @@ auto-update.
 ## Finding things and settings
 
 - Search results update as you type.
+- In terminals with Sixel support, such as foot, the search screen shows posters.
 - Downloaded subtitles are deleted after a week without being watched.
 - Press `/` to filter the episode or history list. A number jumps to that
   episode.
