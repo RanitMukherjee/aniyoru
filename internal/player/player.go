@@ -295,7 +295,14 @@ func BuildSyncplayArgs(o PlayOptions, sync SyncOptions) []string {
 	if o.Media != nil {
 		args = append(args, o.Media.URL)
 	}
-	args = append(args, commonMPVArgs(o)...)
+	// Syncplay loads its own mpv script with --script and lets ours replace it,
+	// which breaks its control of the player. Appending keeps both.
+	for _, arg := range commonMPVArgs(o) {
+		if path, ok := strings.CutPrefix(arg, "--script="); ok {
+			arg = "--scripts-append=" + path
+		}
+		args = append(args, arg)
+	}
 	return args
 }
 
