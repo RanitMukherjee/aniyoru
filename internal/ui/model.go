@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"aniyoru/internal/graphics"
 	"aniyoru/internal/player"
 	"aniyoru/internal/reanime"
 	"aniyoru/internal/settings"
@@ -47,6 +48,7 @@ type Config struct {
 	CacheDir        string
 	BinaryPath      string
 	UpdateNotice    string
+	Graphics        graphics.Terminal // zero when images are unsupported
 }
 
 // Model is the Bubble Tea model.
@@ -80,6 +82,8 @@ type Model struct {
 	lastQuery     string
 	synopses      map[string]string // by slug
 	synopsisSlug  string            // selection last considered for fetching
+	posters       map[string]string // Sixel data by posterKey
+	posterWanted  string
 
 	// anime detail
 	anime       *reanime.AnimeDetail
@@ -191,6 +195,7 @@ func New(cfg Config) *Model {
 		roomInput: room,
 		nameInput: name,
 		synopses:  map[string]string{},
+		posters:   map[string]string{},
 		autoSkip:  cfg.DefaultAutoSkip,
 		autoNext:  cfg.DefaultAutoNext,
 		together:  cfg.DefaultTogether,
@@ -218,7 +223,7 @@ func (m *Model) Init() tea.Cmd {
 // Update handles Bubble Tea messages.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
-	return model, tea.Batch(cmd, m.wantSynopsis())
+	return model, tea.Batch(cmd, m.wantSynopsis(), m.wantPoster())
 }
 
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -259,6 +264,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, loadSynopsisCmd(m.cfg.Client, msg.slug, id)
+
+	case posterTickMsg:
+		return m, m.loadPoster(msg.key)
+
+	case posterMsg:
+		m.posters[msg.key] = msg.data
+		return m, nil
 
 	case synopsisMsg:
 		m.synopses[msg.slug] = msg.text

@@ -222,6 +222,11 @@ func (c *Client) Search(ctx context.Context, keyword string) ([]Anime, error) {
 	return parseAnimeCards(string(body)), nil
 }
 
+// Image downloads a poster.
+func (c *Client) Image(ctx context.Context, url string) ([]byte, error) {
+	return c.do(ctx, url, map[string]string{"Accept": "image/webp,image/*", "Referer": c.base() + "/"})
+}
+
 func parseEpisodes(page, slug string) []Episode {
 	re := regexp.MustCompile(`(?is)<a\b[^>]*href="([^"]*/watch/` + regexp.QuoteMeta(slug) + `/ep-(\d+))"[^>]*>(.*?)</a>`)
 	spanTitleRE := regexp.MustCompile(`(?s)<span[^>]*class="[^"]*d-title[^"]*"[^>]*>(.*?)</span>`)

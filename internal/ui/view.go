@@ -14,6 +14,10 @@ import (
 
 // View renders the TUI.
 func (m *Model) View() string {
+	return m.withPoster(m.screen())
+}
+
+func (m *Model) screen() string {
 	if m.loading {
 		main, side := m.panes()
 		content := "\n  " + m.spinner.View() + normalStyle.Render(m.loadingText)
@@ -128,7 +132,8 @@ func (m *Model) viewSearch() string {
 				break
 			}
 		}
-		return m.withSynopsis(out, "", m.synopses[a.Slug], width)
+		_, rows := m.posterSize()
+		return m.withSynopsis(strings.Repeat("\n", rows)+out, "", m.synopses[a.Slug], width)
 	}
 
 	return m.frame([]string{"browse"}, tabs(false)+"   "+m.search.View(), m.body(body, details), [][2]string{

@@ -16,6 +16,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"aniyoru/internal/graphics"
 	"aniyoru/internal/player"
 	"aniyoru/internal/reanime"
 	"aniyoru/internal/settings"
@@ -193,6 +194,8 @@ func main() {
 		ConfigDir:        configDir(),
 		CacheDir:         cacheDir(),
 		BinaryPath:       selfPath(),
+		// Asked before Bubble Tea starts reading the terminal.
+		Graphics: graphics.Detect(),
 	}
 	m := ui.New(cfg)
 	p := tea.NewProgram(m, tea.WithAltScreen())
