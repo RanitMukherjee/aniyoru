@@ -17,7 +17,7 @@ func TestPosterSurvivesTruncationAndKeepsLayout(t *testing.T) {
 	m.Update(browseMsg{items: []reanime.Anime{{Slug: "a", Title: "A", Image: "x"}}})
 	plain := m.View()
 	const sixel = "\x1bPq#0;2;0;0;0#0~~~\x1b\\"
-	m.Update(posterMsg{key: m.posterKey(), data: sixel})
+	m.Update(posterMsg{key: m.posterKey(), poster: poster{data: sixel, width: 90}})
 	drawn := m.View()
 
 	before, after := strings.Split(plain, "\n"), strings.Split(drawn, "\n")

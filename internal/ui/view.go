@@ -125,6 +125,11 @@ func (m *Model) viewSearch() string {
 			counts = append(counts, a.DubCount+" dub")
 		}
 		out += normalStyle.Render(strings.Join(counts, "  ·  ")) + "\n"
+		// Under a poster, which is centred, the heading is centred too.
+		_, rows := m.posterSize()
+		if rows > 0 {
+			out = lipgloss.NewStyle().Width(width).Align(lipgloss.Center).Render(strings.TrimRight(out, "\n")) + "\n"
+		}
 		for _, e := range m.history { // newest first
 			if e.Slug == a.Slug {
 				out += "\n" + sectionStyle.Render("Last watched") + "\n" +
@@ -132,7 +137,6 @@ func (m *Model) viewSearch() string {
 				break
 			}
 		}
-		_, rows := m.posterSize()
 		return m.withSynopsis(strings.Repeat("\n", rows)+out, "", m.synopses[a.Slug], width)
 	}
 

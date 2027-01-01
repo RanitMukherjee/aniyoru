@@ -49,11 +49,11 @@ func parseReplies(reply string, fallbackW, fallbackH int) Terminal {
 }
 
 // Encode turns an image file into a Sixel sequence that fits in maxW by maxH
-// pixels, keeping its shape.
-func Encode(file []byte, maxW, maxH int) (string, error) {
+// pixels, keeping its shape, and reports the width it came out at.
+func Encode(file []byte, maxW, maxH int) (string, int, error) {
 	src, _, err := image.Decode(bytes.NewReader(file))
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	b := src.Bounds()
 	w, h := maxW, b.Dy()*maxW/max(1, b.Dx())
@@ -64,7 +64,7 @@ func Encode(file []byte, maxW, maxH int) (string, error) {
 	// the row below the space reserved for the image.
 	h -= h % 6
 	if w < 1 || h < 6 {
-		return "", nil
+		return "", 0, nil
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.CatmullRom.Scale(dst, dst.Bounds(), src, b, draw.Src, nil)
@@ -73,7 +73,7 @@ func Encode(file []byte, maxW, maxH int) (string, error) {
 	enc := sixel.NewEncoder(&out)
 	enc.Dither = true
 	if err := enc.Encode(dst); err != nil {
-		return "", err
+		return "", 0, err
 	}
-	return out.String(), nil
+	return out.String(), w, nil
 }

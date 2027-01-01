@@ -31,11 +31,15 @@ func TestEncodeFitsAndHasNoNewline(t *testing.T) {
 	if err := png.Encode(&file, image.NewRGBA(image.Rect(0, 0, 300, 400))); err != nil {
 		t.Fatal(err)
 	}
-	out, err := Encode(file.Bytes(), 400, 200)
+	out, width, err := Encode(file.Bytes(), 400, 200)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(out, "\x1bP") || !strings.HasSuffix(out, "\x1b\\") || strings.Contains(out, "\n") {
 		t.Fatalf("unexpected sequence: %.60q", out)
+	}
+	// 300x400 into 400x200: height 198 after rounding to bands, width 150.
+	if width != 150 {
+		t.Fatalf("width = %d, want 150", width)
 	}
 }

@@ -23,7 +23,16 @@ const posterTop = 4
 
 type posterTickMsg struct{ key string }
 
-type posterMsg struct{ key, data string }
+type posterMsg struct {
+	key string
+	poster
+}
+
+// poster is an encoded image and its width in pixels.
+type poster struct {
+	data  string
+	width int
+}
 
 // posterSize is the space reserved for the poster, zero when there is none.
 func (m *Model) posterSize() (cols, rows int) {
@@ -76,11 +85,11 @@ func loadPosterCmd(client *reanime.Client, term graphics.Terminal, key, url stri
 		if err != nil {
 			return nil // the poster is optional
 		}
-		data, err := graphics.Encode(file, cols*term.CellW, rows*term.CellH)
+		data, width, err := graphics.Encode(file, cols*term.CellW, rows*term.CellH)
 		if err != nil {
 			return nil
 		}
-		return posterMsg{key: key, data: data}
+		return posterMsg{key: key, poster: poster{data: data, width: width}}
 	}
 }
 
@@ -98,11 +107,11 @@ func invisible(parts ...string) string {
 // withPoster adds the selected anime's poster to a drawn screen.
 func (m *Model) withPoster(screen string) string {
 	key := m.posterKey()
-	data := m.posters[key]
-	if data == "" || m.loading {
+	img := m.posters[key]
+	if img.data == "" || m.loading {
 		return screen
 	}
-	_, rows := m.posterSize()
+	cols, rows := m.posterSize()
 	lines := strings.Split(screen, "\n")
 	if len(lines) <= posterTop+rows {
 		return screen
@@ -115,7 +124,9 @@ func (m *Model) withPoster(screen string) string {
 	// Redraw the image whenever one of those rows is redrawn. Cursor save,
 	// move, draw, restore.
 	main, _ := m.panes()
+	cell := m.cfg.Graphics.CellW
+	indent := max(0, cols*cell-img.width) / 2 / cell // centre it in the pane
 	lines[len(lines)-1] += invisible(lines[posterTop:posterTop+rows]...) +
-		fmt.Sprintf("\x1b7\x1b[%d;%dH%s\x1b8", posterTop+1, main+3, data)
+		fmt.Sprintf("\x1b7\x1b[%d;%dH%s\x1b8", posterTop+1, main+3+indent, img.data)
 	return strings.Join(lines, "\n")
 }

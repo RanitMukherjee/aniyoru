@@ -82,7 +82,7 @@ type Model struct {
 	lastQuery     string
 	synopses      map[string]string // by slug
 	synopsisSlug  string            // selection last considered for fetching
-	posters       map[string]string // Sixel data by posterKey
+	posters       map[string]poster // by posterKey
 	posterWanted  string
 
 	// anime detail
@@ -195,7 +195,7 @@ func New(cfg Config) *Model {
 		roomInput: room,
 		nameInput: name,
 		synopses:  map[string]string{},
-		posters:   map[string]string{},
+		posters:   map[string]poster{},
 		autoSkip:  cfg.DefaultAutoSkip,
 		autoNext:  cfg.DefaultAutoNext,
 		together:  cfg.DefaultTogether,
@@ -269,7 +269,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.loadPoster(msg.key)
 
 	case posterMsg:
-		m.posters[msg.key] = msg.data
+		m.posters[msg.key] = msg.poster
 		return m, nil
 
 	case synopsisMsg:
