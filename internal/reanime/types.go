@@ -2,6 +2,7 @@ package reanime
 
 // Anime is a search / browse result card.
 type Anime struct {
+	ID       string // numeric site ID, used for the hover preview
 	Slug     string
 	Title    string
 	Image    string
@@ -25,6 +26,7 @@ type AnimeDetail struct {
 	Slug     string
 	Title    string
 	Image    string
+	Synopsis string
 	Episodes []Episode
 }
 

@@ -43,12 +43,27 @@ aniyoru --auto-update=false   # skip the startup check
 The binary's folder must be writable by your user. Source builds do not
 auto-update.
 
+## Finding things and settings
+
+- Search results update as you type.
+- In terminals with Sixel support, such as foot, the search screen shows posters.
+- Downloaded subtitles are deleted after a week without being watched.
+- Press `/` to filter the episode or history list. A number jumps to that
+  episode.
+- Sub or dub, server, auto-skip, auto-next and watch together are remembered
+  between launches, as are `--name` and `--sub-lang` once passed. They are kept
+  in `~/.config/aniyoru/settings.json`.
+
 ## Watch together
 
 1. Both people run `aniyoru` and open the same anime and episode.
 2. Pick the same language and server (Vidstream-1 and Vidstream-2 match).
-3. Press `t`, then `r` to set the same hard-to-guess room name.
+3. Press `t`. One of you sends the room code shown (such as `quiet-otter-4821`)
+   to the other, who presses `r` and types it. Press `u` to change your name.
 4. Both press `Enter`.
+
+The code is new each time aniyoru starts and stays the same across episodes
+until you quit.
 
 Each person resolves their own stream and subtitles. The default Syncplay server
 is the public `syncplay.pl:8999`; use `--syncplay-host`, `--syncplay-port` and
@@ -74,7 +89,7 @@ the next episode together.
 --syncplay-port PORT       Syncplay server port (default: 8999)
 --name NAME                Syncplay nickname (default: OS username)
 --password PW              Syncplay server password
---room ROOM                Room name (default: <anime-slug>-ep<N>)
+--room ROOM                Room name (default: a random code for this run)
 --sub-lang NAME            Subtitle language (default: english)
 --together                 Start with watch-together on
 --auto-skip=true|false     Skip intro/outro (default: true)

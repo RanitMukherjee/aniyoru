@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"aniyoru/internal/reanime"
 )
@@ -190,6 +192,30 @@ func TestPickSubtitle(t *testing.T) {
 	} {
 		if got := pickSubtitle(subs, lang).Label; got != want {
 			t.Errorf("pickSubtitle(%q) = %q, want %q", lang, got, want)
+		}
+	}
+}
+
+func TestPruneSubtitlesRemovesOnlyOldVTT(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	for name, age := range map[string]time.Duration{
+		"old.vtt":   8 * 24 * time.Hour,
+		"new.vtt":   time.Hour,
+		"notes.txt": 30 * 24 * time.Hour,
+	} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, now.Add(-age), now.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pruneSubtitles(dir, now)
+	for name, want := range map[string]bool{"old.vtt": false, "new.vtt": true, "notes.txt": true} {
+		if _, err := os.Stat(filepath.Join(dir, name)); (err == nil) != want {
+			t.Errorf("%s kept = %v, want %v", name, err == nil, want)
 		}
 	}
 }
