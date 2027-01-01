@@ -120,6 +120,15 @@ func cleanText(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
+var synopsisRE = regexp.MustCompile(`(?is)<p\b[^>]*\bitemprop="description"[^>]*>(.*?)</p>`)
+
+func parseSynopsis(page string) string {
+	if m := synopsisRE.FindStringSubmatch(page); m != nil {
+		return cleanText(m[1])
+	}
+	return ""
+}
+
 func parseAnimeCards(page string) []Anime {
 	reStart := regexp.MustCompile(`<div class="aitem\b`)
 	locs := reStart.FindAllStringIndex(page, -1)
@@ -267,7 +276,7 @@ func (c *Client) AnimeDetails(ctx context.Context, slug string) (*AnimeDetail, e
 	if title == "" {
 		title = slug
 	}
-	d := &AnimeDetail{Slug: slug, Title: title, Episodes: parseEpisodes(page, slug)}
+	d := &AnimeDetail{Slug: slug, Title: title, Synopsis: parseSynopsis(page), Episodes: parseEpisodes(page, slug)}
 	imgRE := regexp.MustCompile(`(?is)<meta\b[^>]*\bproperty="og:image"[^>]*\bcontent="([^"]*)"`)
 	if m := imgRE.FindStringSubmatch(page); m != nil {
 		d.Image = html.UnescapeString(m[1])

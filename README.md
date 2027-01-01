@@ -57,8 +57,12 @@ auto-update.
 
 1. Both people run `aniyoru` and open the same anime and episode.
 2. Pick the same language and server (Vidstream-1 and Vidstream-2 match).
-3. Press `t`, then `r` to set the same hard-to-guess room name.
+3. Press `t`. One of you sends the room code shown (such as `quiet-otter-4821`)
+   to the other, who presses `r` and types it. Press `u` to change your name.
 4. Both press `Enter`.
+
+The code is new each time aniyoru starts and stays the same across episodes
+until you quit.
 
 Each person resolves their own stream and subtitles. The default Syncplay server
 is the public `syncplay.pl:8999`; use `--syncplay-host`, `--syncplay-port` and
@@ -84,7 +88,7 @@ the next episode together.
 --syncplay-port PORT       Syncplay server port (default: 8999)
 --name NAME                Syncplay nickname (default: OS username)
 --password PW              Syncplay server password
---room ROOM                Room name (default: <anime-slug>-ep<N>)
+--room ROOM                Room name (default: a random code for this run)
 --sub-lang NAME            Subtitle language (default: english)
 --together                 Start with watch-together on
 --auto-skip=true|false     Skip intro/outro (default: true)

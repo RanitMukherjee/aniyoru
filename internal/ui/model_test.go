@@ -166,7 +166,6 @@ func newAutoNextModel(t *testing.T) *Model {
 	m.autoSkip = true
 	m.together = true
 	m.room = "custom-room"
-	m.roomCustom = true
 	return m
 }
 
@@ -366,10 +365,9 @@ func TestAutoNextAtLastEpisodeAndWhenDisabled(t *testing.T) {
 	}
 }
 
-func TestAutoNextAdvancesDefaultRoom(t *testing.T) {
+func TestAutoNextKeepsRoom(t *testing.T) {
 	m := newAutoNextModel(t)
-	m.roomCustom = false
-	m.room = "series-ep1"
+	m.room = "quiet-otter-4821"
 	m.autoNextPending = true
 	m.autoNextLang = "sub"
 	m.autoNextServer = "Vidstream-2"
@@ -378,8 +376,8 @@ func TestAutoNextAdvancesDefaultRoom(t *testing.T) {
 	groups := reanime.ServerGroups{Sub: []reanime.Server{{ID: "n2", Name: "Vidstream-2"}}}
 	next, _ := m.Update(serversLoadedMsg{episode: m.anime.Episodes[1], groups: groups})
 	m = next.(*Model)
-	if m.room != "series-ep2" {
-		t.Fatalf("default room = %q, want series-ep2", m.room)
+	if m.room != "quiet-otter-4821" {
+		t.Fatalf("room = %q, want it unchanged", m.room)
 	}
 }
 

@@ -128,7 +128,7 @@ func (m *Model) viewSearch() string {
 				break
 			}
 		}
-		return out
+		return m.withSynopsis(out, m.synopses[a.Slug], width)
 	}
 
 	return m.frame([]string{"browse"}, tabs(false)+"   "+m.search.View(), m.body(body, details), [][2]string{
@@ -208,7 +208,7 @@ func (m *Model) viewAnime() string {
 		if e, ok := progress[ep.Number]; ok && e.Position > 5 {
 			out += "\n" + progressBar(e, width)
 		}
-		return out
+		return m.withSynopsis(out, m.anime.Synopsis, width)
 	}
 
 	sub := dimStyle.Render(truncatePlain(m.anime.Title, max(10, m.widthOrDefault()-50)))
@@ -253,12 +253,17 @@ func (m *Model) options(width int) string {
 	if m.editingRoom {
 		room = m.roomInput.View()
 	}
+	name := titleStyle.Render(truncatePlain(m.cfg.SyncplayName, max(8, width-6)))
+	if m.editingName {
+		name = m.nameInput.View()
+	}
 	host := m.cfg.SyncplayHost
 	if m.cfg.SyncplayPort != "" && !strings.Contains(host, ":") {
 		host += ":" + m.cfg.SyncplayPort
 	}
 	return out + "\n\n" + keyStyle.Render("r") + "  " + normalStyle.Render("Room") + "\n" + room + "\n" +
-		dimStyle.Render(wrap(fmt.Sprintf("%s as %s. Use the same room as your friend.", host, m.cfg.SyncplayName), width))
+		keyStyle.Render("u") + "  " + normalStyle.Render("Your name") + "\n" + name + "\n" +
+		dimStyle.Render(wrap(fmt.Sprintf("Send your friend the room, or press r to enter theirs. Server: %s", host), width))
 }
 
 func (m *Model) viewServers() string {
@@ -304,6 +309,9 @@ func (m *Model) viewServers() string {
 	keys := [][2]string{{"enter", "play"}, {"↑/↓", "server"}, {"a/n/t", "options"}, {"esc", "back"}, {"q", "quit"}}
 	if m.editingRoom {
 		keys = [][2]string{{"enter", "save room"}, {"esc", "cancel"}}
+	}
+	if m.editingName {
+		keys = [][2]string{{"enter", "save name"}, {"esc", "cancel"}}
 	}
 	return m.frame([]string{"browse", truncatePlain(animeTitle, 30), fmt.Sprintf("episode %d", m.episode.Number)},
 		sub, m.body(left, m.options), keys)

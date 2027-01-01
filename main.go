@@ -132,7 +132,7 @@ func main() {
 	syncPort := fs.String("syncplay-port", "8999", "Syncplay server port")
 	name := fs.String("name", cmp.Or(prefs.Name, defaultName()), "Syncplay username (remembered)")
 	password := fs.String("password", "", "Syncplay server password")
-	room := fs.String("room", "", "Default Syncplay room (default: <anime-slug>-ep<N>)")
+	room := fs.String("room", "", "Syncplay room (default: a random code for this run)")
 	subLang := fs.String("sub-lang", prefs.SubLang, "subtitle language, falls back to English (remembered)")
 	autoSkip := fs.Bool("auto-skip", prefs.AutoSkip, "Enable intro/outro auto-skip when timings exist")
 	autoNext := fs.Bool("auto-next", prefs.AutoNext, "Automatically play the next episode with the same settings")
@@ -146,8 +146,7 @@ func main() {
 		return
 	}
 
-	// Name and subtitle language cannot be changed in the app, so passing the
-	// flag saves them. Other flags apply to this run only.
+	// Passing --name or --sub-lang saves it. Other flags apply to this run only.
 	remember := false
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {

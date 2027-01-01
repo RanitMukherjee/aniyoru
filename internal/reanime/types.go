@@ -25,6 +25,7 @@ type AnimeDetail struct {
 	Slug     string
 	Title    string
 	Image    string
+	Synopsis string
 	Episodes []Episode
 }
 

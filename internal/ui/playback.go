@@ -15,13 +15,6 @@ import (
 	"aniyoru/internal/store"
 )
 
-func defaultRoomName(slug string, ep int) string {
-	if slug == "" {
-		return fmt.Sprintf("reanime-ep-%d", ep)
-	}
-	return fmt.Sprintf("%s-ep%d", slug, ep)
-}
-
 func (m *Model) currentServers() []reanime.Server {
 	return m.groups.For(m.lang)
 }
@@ -156,9 +149,6 @@ func (m *Model) startAutoNextResolve() (tea.Model, tea.Cmd) {
 		m.lang = "sub"
 	}
 	m.serverCursor = preferredServerIndex(m.currentServers())
-	if m.anime != nil && (!m.roomCustom || m.room == "") {
-		m.room = defaultRoomName(m.anime.Slug, m.episode.Number)
-	}
 	m.view = viewServers
 	m.status = ""
 

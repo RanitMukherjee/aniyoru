@@ -217,11 +217,20 @@ func (m *Model) updateServers(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd
 		m.together = !m.together
 		m.prefs.Together = m.together
 		m.savePrefs()
-		if m.together && (!m.roomCustom || m.room == "") && m.anime != nil {
-			m.room = defaultRoomName(m.anime.Slug, m.episode.Number)
-		}
 		return m, nil
+	case "u":
+		if !m.together {
+			return m, nil
+		}
+		m.nameInput.SetValue(m.cfg.SyncplayName)
+		m.nameInput.CursorEnd()
+		m.nameInput.Focus()
+		m.editingName = true
+		return m, textinput.Blink
 	case "r":
+		if !m.together {
+			return m, nil
+		}
 		m.roomInput.SetValue(m.room)
 		m.roomInput.Focus()
 		m.editingRoom = true
@@ -230,11 +239,6 @@ func (m *Model) updateServers(key tea.KeyMsg, keyStr string) (tea.Model, tea.Cmd
 		srv, ok := m.selectedServer()
 		if !ok {
 			return m, nil
-		}
-		if m.together {
-			if m.room == "" && m.anime != nil {
-				m.room = defaultRoomName(m.anime.Slug, m.episode.Number)
-			}
 		}
 		m.resolving = true
 		m.errMsg = ""

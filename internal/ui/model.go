@@ -60,6 +60,7 @@ type Model struct {
 	spinner   spinner.Model
 	search    textinput.Model
 	roomInput textinput.Model
+	nameInput textinput.Model
 	results   list.Model
 	recent    list.Model
 	episodes  list.Model
@@ -77,6 +78,8 @@ type Model struct {
 	showHistory   bool
 	searching     bool
 	lastQuery     string
+	synopses      map[string]string // by slug
+	synopsisSlug  string            // selection last considered for fetching
 
 	// anime detail
 	anime       *reanime.AnimeDetail
@@ -93,8 +96,8 @@ type Model struct {
 	autoNext     bool
 	together     bool
 	room         string
-	roomCustom   bool
 	editingRoom  bool
+	editingName  bool
 	resolving    bool
 
 	// auto-next handoff from the just-finished episode
@@ -169,9 +172,15 @@ func New(cfg Config) *Model {
 
 	room := textinput.New()
 	room.Placeholder = "room name"
-	room.CharLimit = 80
+	room.CharLimit = 35
 	room.Width = 32
 	room.Prompt = "Room: "
+
+	name := textinput.New()
+	name.Placeholder = "your name"
+	name.CharLimit = 32
+	name.Width = 32
+	name.Prompt = "Name: "
 
 	m := &Model{
 		prefs:     cfg.Prefs,
@@ -180,13 +189,15 @@ func New(cfg Config) *Model {
 		spinner:   sp,
 		search:    search,
 		roomInput: room,
+		nameInput: name,
+		synopses:  map[string]string{},
 		autoSkip:  cfg.DefaultAutoSkip,
 		autoNext:  cfg.DefaultAutoNext,
 		together:  cfg.DefaultTogether,
 		room:      cfg.DefaultRoom,
 	}
-	if cfg.DefaultRoom != "" {
-		m.roomCustom = true
+	if m.room == "" {
+		m.room = newRoomCode()
 	}
 	m.results, m.recent, m.episodes = newList(false), newList(true), newList(true)
 	m.episodes.Filter = episodeFilter
@@ -206,6 +217,11 @@ func (m *Model) Init() tea.Cmd {
 
 // Update handles Bubble Tea messages.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	model, cmd := m.update(msg)
+	return model, tea.Batch(cmd, m.wantSynopsis())
+}
+
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case UpdateNoticeMsg:
 		m.cfg.UpdateNotice = string(msg)
@@ -217,6 +233,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.width > 20 {
 			m.search.Width = max(10, min(60, m.width-34))
 			m.roomInput.Width = max(8, min(24, m.width-24))
+			m.nameInput.Width = m.roomInput.Width
 		}
 		m.resize()
 		return m, nil
@@ -235,6 +252,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case searchTickMsg:
 		return m, m.liveSearch(msg)
+
+	case synopsisTickMsg:
+		if msg.slug != m.selectedResult() {
+			return m, nil
+		}
+		return m, loadSynopsisCmd(m.cfg.Client, msg.slug)
+
+	case synopsisMsg:
+		m.synopses[msg.slug] = msg.text
+		return m, nil
 
 	case browseMsg:
 		// Ignore a late response for an old query (for example the initial
@@ -268,6 +295,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.anime = msg.detail
+		m.synopses[msg.detail.Slug] = msg.detail.Synopsis
 		m.view = viewAnime
 		m.errMsg = ""
 		m.episodes.ResetFilter()
@@ -310,11 +338,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.lang = "sub"
 		}
 		m.applyServerDefaults()
-		if m.anime != nil {
-			if !m.roomCustom || m.room == "" {
-				m.room = defaultRoomName(m.anime.Slug, m.episode.Number)
-			}
-		}
 		m.prefEpisode = 0
 		m.prefLang = ""
 		m.prefServer = ""
@@ -432,7 +455,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			room := strings.TrimSpace(m.roomInput.Value())
 			if room != "" {
 				m.room = room
-				m.roomCustom = true
 			}
 			m.editingRoom = false
 			m.roomInput.Blur()
@@ -444,6 +466,28 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			var cmd tea.Cmd
 			m.roomInput, cmd = m.roomInput.Update(msg)
+			return m, cmd
+		}
+	}
+
+	if m.editingName {
+		switch keyStr {
+		case "enter":
+			if name := strings.TrimSpace(m.nameInput.Value()); name != "" {
+				m.cfg.SyncplayName = name
+				m.prefs.Name = name
+				m.savePrefs()
+			}
+			m.editingName = false
+			m.nameInput.Blur()
+			return m, nil
+		case "esc":
+			m.editingName = false
+			m.nameInput.Blur()
+			return m, nil
+		default:
+			var cmd tea.Cmd
+			m.nameInput, cmd = m.nameInput.Update(msg)
 			return m, cmd
 		}
 	}
